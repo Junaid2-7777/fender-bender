@@ -29,6 +29,8 @@ export class GameAudio {
   private engine?: OscillatorNode
   private engineTone?: BiquadFilterNode
   private engineLevel?: GainNode
+  private reverseTone?: OscillatorNode
+  private reverseLevel?: GainNode
   private grit?: AudioBuffer
   private pulse?: number
   private beat = 0
@@ -40,9 +42,12 @@ export class GameAudio {
   constructor(private settings: Settings) {}
 
   unlock(): void {
+    if (document.hidden) return
     try {
       if (!this.context) this.createGraph()
-      if (this.context?.state === 'suspended') void this.context.resume().catch(() => {})
+      if (this.context && this.context.state !== 'running' && this.context.state !== 'closed') {
+        void this.context.resume().catch(() => {})
+      }
     } catch {
       // Audio availability is independent of driving.
     }
@@ -51,7 +56,7 @@ export class GameAudio {
   update(settings: Settings): void {
     this.settings = settings
     const at = this.context?.currentTime ?? 0
-    this.output?.gain.setTargetAtTime(settings.mute ? 0 : .6, at, .035)
+    this.updateOutput(at)
     this.music?.gain.setTargetAtTime(settings.music * (this.driving ? .72 : 1), at, .12)
     this.effects?.gain.setTargetAtTime(settings.effects, at, .03)
     this.ui?.gain.setTargetAtTime(settings.ui, at, .03)
@@ -70,20 +75,21 @@ export class GameAudio {
     this.engine.frequency.setTargetAtTime(idle + pace * (speed < 0 ? 7 : 11), at, .08)
     this.engineTone.frequency.setTargetAtTime(122 + pace * 25, at, .09)
     this.engineLevel.gain.setTargetAtTime(enabled ? .005 + Math.min(pace, 4) * .007 : 0, at, .07)
+    this.reverseTone?.frequency.setTargetAtTime(198 + idle * .9 + pace * 32, at, .08)
+    this.reverseLevel?.gain.setTargetAtTime(enabled && speed < -.09 ? Math.min(pace, 2.6) * .0065 : 0, at, .055)
     if (stateChanged) this.music?.gain.setTargetAtTime(this.settings.music * (enabled ? .72 : 1), at, .17)
   }
 
   play(kind: 'click' | 'contact' | 'finish', impact?: Impact): void {
     const { context, effects, ui } = this
-    if (!context || !ui || !effects || context.state !== 'running' || this.settings.mute) return
+    if (!context || !ui || !effects || context.state !== 'running' || this.settings.mute || document.hidden) return
     const start = context.currentTime + .006
     if (kind === 'contact') {
-      const hard = impact?.obstacleStyle === 'wall' || impact?.obstacleStyle === 'building' || impact?.obstacleStyle === 'roof'
-      const tire = impact?.obstacleStyle === 'curb' || impact?.obstacleStyle === 'island'
-      const strength = .45 + Math.min(impact?.impactSpeed ?? 1, 4) * .18
-      this.tone(effects, hard ? 118 : 80, start, tire ? .12 : .17, .14 * strength, 'triangle', 45)
-      this.brush(effects, start, tire ? .135 : .084, hard ? 980 : tire ? 420 : 675, strength * .11)
-    } else if (kind === 'finish') {
+      if (this.settings.effects) this.contact(effects, start, impact)
+      return
+    }
+    if (!this.settings.ui) return
+    if (kind === 'finish') {
       this.tone(ui, hertz(57), start, .31, .075, 'triangle')
       this.tone(ui, hertz(64), start + .082, .42, .075, 'sine')
       this.tone(ui, hertz(69), start + .14, .54, .065, 'sine')
@@ -93,6 +99,35 @@ export class GameAudio {
     }
   }
 
+  private contact(bus: GainNode, start: number, impact?: Impact): void {
+    const strength = .45 + Math.min(impact?.impactSpeed ?? 1, 4) * .18
+    switch (impact?.obstacleStyle) {
+      case 'roof':
+        this.tone(bus, 565, start, .155, .073 * strength, 'triangle', 498)
+        this.tone(bus, 894, start + .009, .115, .029 * strength, 'sine')
+        this.brush(bus, start, .054, 1620, .062 * strength)
+        break
+      case 'curb':
+      case 'island':
+        this.tone(bus, 75, start, .12, .115 * strength, 'triangle', 41)
+        this.brush(bus, start + .009, .15, 390, .14 * strength)
+        break
+      case 'wall':
+      case 'building':
+      case 'boundary':
+        this.tone(bus, 118, start, .17, .14 * strength, 'triangle', 45)
+        this.brush(bus, start, .084, 980, .11 * strength)
+        break
+      default:
+        this.tone(bus, 80, start, .17, .14 * strength, 'triangle', 45)
+        this.brush(bus, start, .084, 675, .11 * strength)
+    }
+  }
+
+  private updateOutput(at: number): void {
+    this.output?.gain.setTargetAtTime(this.settings.mute || document.hidden ? 0 : .6, at, .032)
+  }
+
   private createGraph(): void {
     const context = new AudioContext()
     this.context = context
@@ -100,7 +135,7 @@ export class GameAudio {
     this.music = context.createGain()
     this.effects = context.createGain()
     this.ui = context.createGain()
-    this.output.gain.value = this.settings.mute ? 0 : .6
+    this.output.gain.value = this.settings.mute || document.hidden ? 0 : .6
     this.music.gain.value = this.settings.music
     this.effects.gain.value = this.settings.effects
     this.ui.gain.value = this.settings.ui
@@ -119,6 +154,14 @@ export class GameAudio {
     this.engine.connect(this.engineTone).connect(this.engineLevel).connect(this.effects)
     this.engine.start()
 
+    this.reverseTone = context.createOscillator()
+    this.reverseTone.type = 'triangle'
+    this.reverseTone.frequency.value = 240
+    this.reverseLevel = context.createGain()
+    this.reverseLevel.gain.value = 0
+    this.reverseTone.connect(this.reverseLevel).connect(this.effects)
+    this.reverseTone.start()
+
     this.grit = context.createBuffer(1, Math.ceil(context.sampleRate * .19), context.sampleRate)
     const samples = this.grit.getChannelData(0)
     let seed = 1087
@@ -128,6 +171,10 @@ export class GameAudio {
     }
     window.clearInterval(this.pulse)
     this.pulse = window.setInterval(() => this.scheduleScore(), 95)
+    document.addEventListener('visibilitychange', () => {
+      this.updateOutput(context.currentTime)
+      if (document.hidden) this.nextBeat = undefined
+    })
   }
 
   private scheduleScore(): void {
@@ -164,7 +211,8 @@ export class GameAudio {
     filter.frequency.value = frequency
     filter.Q.value = .78
     const gain = this.context.createGain()
-    gain.gain.setValueAtTime(level, start)
+    gain.gain.setValueAtTime(.0001, start)
+    gain.gain.exponentialRampToValueAtTime(level, start + Math.min(.012, duration * .14))
     gain.gain.exponentialRampToValueAtTime(.0001, start + duration)
     source.connect(filter).connect(gain).connect(bus)
     source.onended = () => {
