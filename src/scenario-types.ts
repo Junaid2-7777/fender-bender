@@ -90,7 +90,7 @@ export interface Cue {
   /** A second request at the same pose can reveal the action after the observation. */
   followUp?: string
   /** Restrict a cue to an aligned or misaligned pose, in radians. */
-  heading?: { yaw: number; tolerance: number; aligned?: boolean }
+  heading?: { yaw: number; tolerance: number; aligned?: boolean; part?: 'body' | 'trailer' }
   recovery?: CueRecovery
   /** The intended direction when the vehicle is stopped. */
   preview?: 'forward' | 'reverse' | 'off'

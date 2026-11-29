@@ -22,6 +22,13 @@ test('an aligned fallback wins over an unqualified fallback', () => {
   assert.equal(pickCue([turn, leave], pose, 0, 'guided'), turn)
 })
 
+test('trailer alignment cues follow the trailer independently of the cab', () => {
+  const aim: Cue = { text: 'Aim the trailer between the rails', near: lane }
+  const alignCab: Cue = { text: 'Straighten the cab', near: bay, heading: { yaw: 0, tolerance: .15, part: 'trailer' } }
+  assert.equal(pickCue([aim, alignCab], { ...pose, yaw: .4, trailerYaw: .04 }, 0, 'guided'), alignCab)
+  assert.equal(pickCue([aim, alignCab], { ...pose, trailerYaw: .4 }, 0, 'guided'), aim)
+})
+
 test('a recovery hint only appears for a matching issue and may point to a distant target', () => {
   const park: Cue = { text: 'Read both guide lines', focus: bay }
   const recover: Cue = { text: 'Pull ahead to straighten the hitch', recovery: 'articulation', focus: { ...bay, x: 40 } }

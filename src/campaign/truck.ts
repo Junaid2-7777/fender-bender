@@ -165,6 +165,11 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
   const hintText = isParallel ? 'Aim the back of the trailer into the open length between the parked vehicles. Leave room at the front for the cab to straighten.'
     : isOffset ? 'The bay is beside the trailer’s straight path. There’s room to make a shallow sideways move before the trailer reaches the rear line.'
       : 'Use the diagonal stripes as your straight line. Check both sides of the trailer as you back.'
+  const settleCue = cue(settleText, tail, {
+    near: settleNear,
+    heading: sideways || dock ? { yaw, tolerance: 0.25, part: dock || isParallel ? 'trailer' : 'body' } : undefined,
+    preview: 'off',
+  })
   return {
     spawn: start, bounds: box(0.8, 1, 53, 61), obstacles,
     phases: [phase('Back into the marked bay', [markedRigPark('Stop with the cab and trailer aligned inside the bay', bay)], [
@@ -173,7 +178,7 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
         near: apron, heading: dockHeading, preview: 'off',
       })] : []),
       cue(entryText, mouth, { near: turning, heading: dock ? dockHeading : undefined, preview: 'reverse' }),
-      cue(settleText, tail, { near: settleNear, heading: sideways || dock ? { yaw, tolerance: 0.25 } : undefined, preview: 'off' }),
+      settleCue,
     ], [
       ...(dock ? [
         cue('Pull forward into the open apron so you can aim the back of the trailer at the gap.', apron, {
@@ -187,6 +192,7 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
         preview: 'reverse',
         followUp: 'If the trailer has space but the cab is still angled, use a little forward room to straighten before backing again.',
       })]),
+      ...(isParallel ? [{ ...settleCue, followUp: 'Check that the front corner of the cab and both rear trailer corners are inside the bay.' }] : []),
       cue('The hitch is at its turning limit. Pull forward to bring cab and trailer closer to one line.', dock ? apron : approach, { recovery: 'articulation', preview: 'forward' }),
     ])], view: { center: { x: x - 1.1, z: bay.z + 10.2 }, size: 37 + i },
   }
@@ -196,7 +202,7 @@ function turnaround(art: Site, i: Variant): Layout {
   const pocket = box(2.45 + i * 0.8, 12.7 + i * 0.2, 24.8 - i * 0.2, 22.8)
   const recess = box(9.2, 11.7, 10.2, 11.2)
   const exit = box(-2.4, -9.1, 13.0, 0.28, halfTurn)
-  const exitLane = box(exit.x, exit.z + 1, exit.width + 3, 19, halfTurn)
+  const exitLane = box(exit.x, exit.z - 1, exit.width + 3, 23, halfTurn)
   const exitHeading = { yaw: halfTurn, tolerance: 0.85 }
   const recovery = [
     cue('Straighten the wheels and pull forward a little to open the hitch angle before you turn again.', recess, {

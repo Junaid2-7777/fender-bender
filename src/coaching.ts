@@ -9,8 +9,9 @@ function distanceToZone(point: Point, zone: Rectangle): number {
   return Math.hypot(Math.max(Math.abs(across) - zone.width / 2, 0), Math.max(Math.abs(along) - zone.length / 2, 0))
 }
 
-function matchesHeading(cue: Cue, yaw: number): boolean {
+function matchesHeading(cue: Cue, pose: Pose): boolean {
   if (!cue.heading) return true
+  const yaw = cue.heading.part === 'trailer' ? pose.trailerYaw ?? pose.yaw : pose.yaw
   const delta = yaw - cue.heading.yaw
   const aligned = Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) <= cue.heading.tolerance
   return aligned === (cue.heading.aligned ?? true)
@@ -23,7 +24,7 @@ export function pickCue(
   let nearest: { cue: Cue; distance: number } | undefined
   let fallback: { cue: Cue; score: number } | undefined
   for (const cue of cues) {
-    if ((cue.step !== undefined && cue.step !== step) || !matchesHeading(cue, pose.yaw)) continue
+    if ((cue.step !== undefined && cue.step !== step) || !matchesHeading(cue, pose)) continue
     if (cue.recovery && feedback !== cue.recovery) continue
     const region = cue.near ?? (mode === 'hint' && !cue.recovery ? cue.focus : undefined)
     const priority = (cue.recovery ? 4 : 0) + (cue.heading ? 2 : 0) + (cue.step === step ? 1 : 0)

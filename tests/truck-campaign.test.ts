@@ -129,6 +129,9 @@ test('dock coaching points from the apron to the rails and then the bay mouth', 
   assert.match(coach()?.text ?? '', /compare the trailer’s long sides with the marked rails/)
   follow(sim, [['BR', 136], ['B', 565]])
   assert.match(coach()?.text ?? '', /Back through the gap/)
+  follow(sim, [['BL', 249], ['B', 187]])
+  assert.ok(Math.abs(sim.pose.yaw) > 0.25 && Math.abs(sim.pose.trailerYaw!) < 0.25)
+  assert.match(coach()?.text ?? '', /Straighten the cab to match the trailer/)
   assert.equal(sim.contactCount, 0)
 
   const mirrored = new DrivingSimulation(await loadScenario('T07-B'))
@@ -142,6 +145,16 @@ test('dock coaching points from the apron to the rails and then the bay mouth', 
   assert.equal(mirrored.contactCount, 0)
 })
 
+test('the mirrored parallel hint checks the trailer before suggesting final cab alignment', async () => {
+  const scenario = await loadScenario('T09-B')
+  const { hints } = scenario.phases[0]
+  // Two poses captured on the clean keyboard route in the mirrored yard.
+  const trailerAligned = { x: -2.373, z: 7.626, yaw: 1.266, trailerYaw: 1.481 }
+  const cabAligned = { x: 0.792, z: 8.926, yaw: 1.359, trailerYaw: 1.277 }
+  assert.match(pickCue(hints, trailerAligned, 0, 'hint')?.text ?? '', /straighten the cab/)
+  assert.doesNotMatch(pickCue(hints, cabAligned, 0, 'hint')?.text ?? '', /straighten the cab and stop/)
+})
+
 test('the turnaround coach leads a forward loop from the turning area to the exit', async () => {
   const sim = new DrivingSimulation(await loadScenario('T08-A'))
   const coach = () => pickCue(sim.phase.cues, sim.pose, sim.stepIndex, 'guided')
@@ -150,6 +163,8 @@ test('the turnaround coach leads a forward loop from the turning area to the exi
   assert.match(coach()?.text ?? '', /wide forward loop/)
   follow(sim, [...turnaroundApproach.slice(1), ['FL', 187], ['F', 1680]])
   assert.match(coach()?.text ?? '', /between the ends of the stripe/)
+  const cabPastStripe = { x: -6.48, z: -17.96, yaw: -2.68, trailerYaw: -2.68 }
+  assert.match(pickCue(sim.phase.cues, cabPastStripe, sim.stepIndex, 'guided')?.text ?? '', /trailer tail clears it/)
   follow(sim, [['FR', 326]])
   assert.equal(sim.contactCount, 0)
   assert.equal(sim.clean, true)
