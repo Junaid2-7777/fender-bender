@@ -1,11 +1,12 @@
 import {
-  BoxGeometry, CanvasTexture, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
+  BoxGeometry, CanvasTexture, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, SRGBColorSpace,
 } from 'three'
 import type { Goal, Point, Rectangle } from '../scenario-types'
 import { inZone } from './scene-art'
 
 const flatGeometry = new BoxGeometry(1, 1, 1)
 const glyphGeometry = new PlaneGeometry(1, 1)
+const issueGeometry = new RingGeometry(0.26, 0.38, 20)
 
 function line(parent: Group, x: number, z: number, width: number, depth: number, y: number, material: MeshBasicMaterial): Mesh {
   const mesh = new Mesh(flatGeometry, material)
@@ -53,6 +54,10 @@ function flat(color: string, opacity = 1): MeshBasicMaterial {
   return new MeshBasicMaterial({ color, opacity, transparent: opacity !== 1, depthWrite: opacity === 1, toneMapped: false })
 }
 
+function markerInk(color: string): MeshBasicMaterial {
+  return new MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })
+}
+
 function clearInstances(group: Group): void {
   for (const child of group.children) {
     if (child instanceof InstancedMesh) child.dispose()
@@ -88,6 +93,7 @@ export class Marks {
   private readonly path = new Group()
   private readonly focus = new Group()
   private readonly hit = new Group()
+  private readonly issue = new Mesh(issueGeometry, markerInk('#f2d28a'))
   private readonly goalInk = flat('#a9e5cb')
   private readonly paper = flat('#f4d78b')
   private readonly weakGoal = flat('#d7d8c0', 0.47)
@@ -97,7 +103,8 @@ export class Marks {
   private readonly traceInk = flat('#b1efc9', 0.65)
   private readonly pathInk = flat('#b0ddc6', 0.40)
   private readonly ghostInk = flat('#b0ddc6', 0.19)
-  private readonly hitInk = flat('#fa9a7f')
+  private readonly hitInk = markerInk('#fa9a7f')
+  private readonly hitBacking = markerInk('#252024')
   private readonly glyphs = new Map<string, MeshBasicMaterial>()
   private goalSet?: readonly Goal[]
   private current = -1
@@ -105,12 +112,19 @@ export class Marks {
   private assistFocus?: Rectangle
 
   constructor() {
-    this.model.add(this.goals, this.path, this.focus, this.hit)
+    this.model.add(this.goals, this.path, this.focus, this.hit, this.issue)
+    this.hit.renderOrder = 3
+    this.issue.renderOrder = 2
+    this.issue.rotation.x = -Math.PI / 2
     for (const sign of [-1, 1]) {
-      const stroke = line(this.hit, 0, 0, 1.05, 0.13, 0.065, this.hitInk)
+      const edge = line(this.hit, 0, 0, 1.24, 0.29, 0.07, this.hitBacking)
+      edge.rotation.y = sign * Math.PI / 4
+      const stroke = line(this.hit, 0, 0, 1.10, 0.15, 0.07, this.hitInk)
       stroke.rotation.y = sign * Math.PI / 4
+      stroke.renderOrder = 1
     }
     this.hit.visible = false
+    this.issue.visible = false
   }
 
   contrast(high: boolean): void {
@@ -120,17 +134,19 @@ export class Marks {
     this.traceInk.opacity = high ? 0.89 : 0.65
     this.pathInk.opacity = high ? .66 : .40
     this.weakGoal.opacity = high ? 0.67 : 0.47
+    this.issue.material.color.set(high ? '#ffe451' : '#f2d28a')
   }
 
   private glyph(parent: Group, text: string, x: number, z: number, width: number, depth: number): void {
     let material = this.glyphs.get(text)
     if (!material) {
       const canvas = document.createElement('canvas')
-      canvas.width = canvas.height = 128
+      canvas.width = text.length > 1 ? 256 : 128
+      canvas.height = 128
       const context = canvas.getContext('2d')!
-      context.translate(64, 64)
+      context.translate(canvas.width / 2, 64)
       context.rotate(Math.PI)
-      context.font = `750 ${text.length === 1 ? 91 : 68}px sans-serif`
+      context.font = `750 ${text.length === 1 ? 91 : 84}px "Arial Narrow", sans-serif`
       context.textAlign = 'center'
       context.textBaseline = 'middle'
       context.fillStyle = '#e9ecd6'
@@ -205,7 +221,11 @@ export class Marks {
         for (let stripe = 0; stripe !== segments; stripe++) {
           line(group, (stripe + 0.5) * width / segments - width / 2, 0, width / segments * 0.61, 0.144, 0.028, ink)
         }
+        for (const side of [-1, 1]) line(group, side * (width / 2 - 0.084), 0, 0.168, 0.54, 0.029, ink)
         this.arrow(group, -0.64, 0.76, ink)
+        if (goal.kind === 'entry' || goal.facing === 'reverse') {
+          this.glyph(group, goal.facing === 'reverse' ? 'REV' : 'FWD', 0, -1.42, 1.36, 0.7)
+        }
       }
       if (goals.length > 1) this.glyph(group, String(index + 1), width / 2 - 0.42, -0.64, 0.65, 0.65)
     })
@@ -259,6 +279,11 @@ export class Marks {
     if (point) this.hit.position.set(point.x, 0, point.z)
   }
 
+  showBayIssue(point?: Point): void {
+    this.issue.visible = !!point
+    if (point) this.issue.position.set(point.x, 0.05, point.z)
+  }
+
   dispose(): void {
     clearInstances(this.goals)
     clearInstances(this.path)
@@ -267,6 +292,6 @@ export class Marks {
       material.map?.dispose()
       material.dispose()
     }
-    for (const material of [this.goalInk, this.paper, this.weakGoal, this.wash, this.stripe, this.focusInk, this.traceInk, this.pathInk, this.ghostInk, this.hitInk]) material.dispose()
+    for (const material of [this.goalInk, this.paper, this.weakGoal, this.wash, this.stripe, this.focusInk, this.traceInk, this.pathInk, this.ghostInk, this.hitInk, this.hitBacking, this.issue.material]) material.dispose()
   }
 }

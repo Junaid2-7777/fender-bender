@@ -23,6 +23,7 @@ export interface WorldAssists {
   focus?: Rectangle
   path?: readonly { pose: Pose; bodies?: readonly Rectangle[] }[]
   contact?: Point
+  bayIssue?: Point
   overview?: boolean
   highContrast?: boolean
   reducedMotion?: boolean
@@ -532,6 +533,7 @@ export class GameWorld {
     }
     const hit = this.lastContact && performance.now() < this.contactTime + 1500 ? this.lastContact : undefined
     scope.marks.showContact(assists.contact ?? (hit && 'point' in hit ? hit.point : hit))
+    scope.marks.showBayIssue(assists.bayIssue)
     this.draw()
   }
 

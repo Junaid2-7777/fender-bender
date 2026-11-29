@@ -19,6 +19,12 @@ export interface ReplayPlayback {
 }
 
 const touchMedia = window.matchMedia('(any-pointer: coarse)')
+const idleDelay = 48
+
+function sameInput(a: DrivingInput, b: DrivingInput): boolean {
+  return a.forward === b.forward && a.reverse === b.reverse && a.left === b.left &&
+    a.right === b.right && a.brake === b.brake && a.precision === b.precision
+}
 
 export class GameSession {
   readonly simulation: DrivingSimulation
@@ -30,7 +36,10 @@ export class GameSession {
   quality: Quality
   private readonly world: GameWorld
   private readonly lifetime = new AbortController()
+  private ready = false
   private frameId = 0
+  private idleTimer = 0
+  private waitingAtRest = false
   private needsRepaint = true
   private replaySeek = false
   private time = 0
@@ -42,10 +51,12 @@ export class GameSession {
   private hint?: { cue: Cue; count: number; pose: Pose; step: number }
   private cachedPath?: SweepSample[]
   private lastPathAt = 0
+  private pathNeedsUpdate = false
   private shownGoal = ''
   private shownFeedback = ''
   private contactCount = 0
   private contactUntil = 0
+  private showingContact = false
   private contactPhase = -1
   private replay?: ReplayPlayback & { frames: ReplayFrame[]; lastFrameAt?: number }
   private perfElapsed = 0
@@ -93,7 +104,8 @@ export class GameSession {
     signal.throwIfAborted()
     this.bindInputs()
     this.measureViewport()
-    this.frameId = requestAnimationFrame(this.frame)
+    this.ready = true
+    this.requestFrame()
   }
 
   get goalLabel(): string {
@@ -107,7 +119,7 @@ export class GameSession {
   refreshSettings(settings: Settings): void {
     const graphicsChanged = settings.graphics !== this.settings.graphics
     this.settings = settings
-    this.needsRepaint = true
+    this.invalidate()
     if (graphicsChanged) {
       this.quality = this.initialQuality()
       this.world.setQuality(this.quality)
@@ -167,12 +179,14 @@ export class GameSession {
     this.hint = { cue, count: repeat ? existing!.count + 1 : 1, pose: { ...pose }, step: sim.stepIndex }
     this.lastPathAt = 0
     this.simulation.recordHint()
+    this.invalidate(true)
   }
 
   dismissGuide(): void {
     if (this.scenario.assistance === 'guided') this.hiddenCue = this.guideCue
     this.hint = undefined
     this.neutral()
+    this.invalidate(true)
     const control = this.host.querySelector<HTMLButtonElement>(this.scenario.assistance === 'hint' ? '#hint-button' : '#coach-button')
     if (control) {
       control.hidden = false
@@ -183,12 +197,14 @@ export class GameSession {
   openCoach(): void {
     this.hiddenCue = undefined
     this.neutral()
+    this.invalidate(true)
   }
 
   toggleOverview(): void {
     if (this.state !== 'driving' || Math.abs(this.simulation.speed) > .03) return
     this.neutral()
     this.overview = !this.overview
+    this.invalidate(true)
   }
 
   togglePrecision(): void {
@@ -218,6 +234,7 @@ export class GameSession {
     }
     replay.lastFrameAt = undefined
     this.events.playback(replay)
+    this.invalidate()
   }
 
   scrubReplay(position: number): void {
@@ -227,6 +244,7 @@ export class GameSession {
     replay.elapsed = Math.max(0, Math.min(position, 1)) * replay.duration
     this.replaySeek = true
     this.events.playback(replay)
+    this.invalidate()
   }
 
   finishReplay(): void {
@@ -235,8 +253,10 @@ export class GameSession {
   }
 
   dispose(): void {
+    this.ready = false
     this.lifetime.abort()
     cancelAnimationFrame(this.frameId)
+    window.clearTimeout(this.idleTimer)
     this.neutral()
     this.world.dispose()
   }
@@ -248,7 +268,10 @@ export class GameSession {
   private bindInputs(): void {
     const signal = this.lifetime.signal
     window.addEventListener('keydown', this.onKeyDown, { signal })
-    window.addEventListener('keyup', event => this.controls.release(event.code), { signal })
+    window.addEventListener('keyup', event => {
+      this.controls.release(event.code)
+      if (this.state === 'driving' && this.controls.lookup(event.code, this.settings)) this.requestFrame()
+    }, { signal })
     window.addEventListener('blur', () => this.pause(), { signal })
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause()
@@ -256,8 +279,9 @@ export class GameSession {
     window.addEventListener('resize', this.measureViewport, { signal })
     window.visualViewport?.addEventListener('resize', this.measureViewport, { signal })
     const endTouch = (event: PointerEvent) => {
-      this.touchPads.delete(event.pointerId)
+      if (!this.touchPads.delete(event.pointerId)) return
       this.controls.releasePointer(event.pointerId)
+      this.requestFrame()
     }
     window.addEventListener('pointerup', endTouch, { signal })
     window.addEventListener('pointercancel', endTouch, { signal })
@@ -271,6 +295,7 @@ export class GameSession {
       this.touchPads.set(event.pointerId, { pad, origin: button })
       button.setPointerCapture(event.pointerId)
       this.controls.pointer(event.pointerId, button.dataset.hold as Action)
+      this.requestFrame()
     }, { signal })
     this.host.addEventListener('pointermove', event => {
       const contact = this.touchPads.get(event.pointerId)
@@ -283,6 +308,7 @@ export class GameSession {
       } else {
         this.controls.releasePointer(event.pointerId)
       }
+      this.requestFrame()
     }, { signal })
     this.host.addEventListener('webglcontextlost', event => {
       event.preventDefault()
@@ -302,7 +328,10 @@ export class GameSession {
     if (event.repeat) return
     if (action === 'pause') this.pause()
     else if (action === 'hint') this.hintAction()
-    else this.controls.press(event.code)
+    else {
+      this.controls.press(event.code)
+      this.requestFrame()
+    }
   }
 
   private measureViewport = (): void => {
@@ -313,15 +342,18 @@ export class GameSession {
     this.viewport = problem
     this.host.classList.toggle('viewport-unusable', !!this.viewport)
     if (problem && (this.state === 'driving' || this.state === 'replay')) this.pause()
-    else if (this.frameId) this.events.change()
+    else if (this.ready) this.events.change()
   }
 
   private setState(state: SessionState): void {
-    if (this.state === 'replay' && state !== 'replay') this.replaySeek = true
+    if (this.state === 'replay' && state !== 'replay') {
+      this.replaySeek = true
+      this.replay = undefined
+    }
     this.state = state
-    this.needsRepaint = true
     this.neutral()
     this.events.change()
+    this.invalidate(true)
   }
 
   private neutral(): void {
@@ -333,20 +365,60 @@ export class GameSession {
     this.audio.drive(0, false)
   }
 
+  private invalidate(path = false): void {
+    this.needsRepaint = true
+    this.pathNeedsUpdate ||= path
+    this.requestFrame()
+  }
+
+  private requestFrame(atRest = false): void {
+    if (!this.ready) return
+    if (this.waitingAtRest && !atRest) {
+      window.clearTimeout(this.idleTimer)
+      this.idleTimer = 0
+      this.waitingAtRest = false
+      // Fresh input starts now, even if it interrupted a stationary wait.
+      this.time = performance.now()
+    }
+    if (!this.frameId) this.frameId = requestAnimationFrame(this.frame)
+  }
+
   private frame = (now: number): void => {
-    this.frameId = requestAnimationFrame(this.frame)
-    const dt = this.time ? Math.min(.08, (now - this.time) / 1000) : 0
+    this.frameId = 0
+    this.waitingAtRest = false
+    const dt = this.time ? Math.max(0, Math.min(.08, (now - this.time) / 1000)) : 0
     this.time = now
     if (this.state === 'driving' && !this.viewport) this.updateDriving(dt, now)
-    if (this.state !== 'restoring' && (this.needsRepaint || this.state === 'driving' || this.state === 'replay')) {
+    const pathDue = this.pathNeedsUpdate && now - this.lastPathAt >= 83
+    if (this.state !== 'restoring' && (this.needsRepaint || pathDue || this.replay?.playing)) {
       this.draw(now)
       this.updateHud(now)
       this.needsRepaint = false
     }
+    if (this.state === 'driving') {
+      const { forward, reverse, left, right } = this.lastDriveInput
+      if (this.simulation.speed || this.simulation.steering || forward || reverse || left || right) {
+        this.requestFrame()
+      } else if (!this.frameId) {
+        this.waitingAtRest = true
+        this.idleTimer = window.setTimeout(() => {
+          this.idleTimer = 0
+          this.requestFrame(true)
+        }, idleDelay)
+      }
+    } else if (this.replay?.playing) {
+      this.requestFrame()
+    } else {
+      this.time = 0
+    }
   }
 
   private updateDriving(dt: number, now: number): void {
+    const sim = this.simulation
+    const { pose, steering, stepIndex, speed } = sim
+    const feedback = sim.feedback?.message
     const input = this.controls.getInput(this.settings)
+    const inputChanged = !sameInput(input, this.lastDriveInput)
     this.lastDriveInput = input
     if (input.forward || input.reverse) {
       this.touched = true
@@ -355,26 +427,34 @@ export class GameSession {
     this.accumulator += dt
     while (this.accumulator >= SIMULATION_DT) {
       this.accumulator -= SIMULATION_DT
-      this.simulation.step(input)
+      sim.step(input)
     }
-    if (this.simulation.contactCount > this.contactCount) {
-      this.contactCount = this.simulation.contactCount
-      this.contactPhase = this.simulation.phaseIndex
+    if (inputChanged || sim.pose !== pose || sim.steering !== steering || sim.stepIndex !== stepIndex || sim.speed !== speed ||
+      sim.feedback?.message !== feedback) this.invalidate(true)
+    if (sim.contactCount > this.contactCount) {
+      this.contactCount = sim.contactCount
+      this.contactPhase = sim.phaseIndex
       this.contactUntil = now + 4200
-      this.audio.play('contact', this.simulation.lastContact)
+      this.audio.play('contact', sim.lastContact)
+      this.invalidate()
     }
-    if (this.simulation.complete) {
+    const showingContact = now < this.contactUntil
+    if (this.showingContact !== showingContact) {
+      this.showingContact = showingContact
+      this.invalidate()
+    }
+    if (sim.complete) {
       this.audio.play('finish')
       this.events.finish(this)
       this.setState('results')
-    } else if (this.simulation.needsPhaseResume) {
+    } else if (sim.needsPhaseResume) {
       this.hint = undefined
       this.hiddenCue = undefined
       this.overview = false
       this.setState('phase')
     } else {
-      this.audio.drive(this.simulation.speed, true, this.scenario.mode)
-      this.samplePerformance(dt)
+      this.audio.drive(sim.speed, true, this.scenario.mode)
+      if (sim.speed !== 0) this.samplePerformance(dt)
     }
   }
 
@@ -402,8 +482,10 @@ export class GameSession {
     const cue = this.state === 'driving' ? guided || this.hint?.cue : undefined
     const followUp = !guided && (this.hint?.count ?? 0) >= 2
     const predicts = cue && cue.preview !== 'off' && (guided || followUp)
-    if (!predicts) this.cachedPath = undefined
-    else if (now - this.lastPathAt > 83) {
+    if (!predicts) {
+      this.cachedPath = undefined
+      this.pathNeedsUpdate = false
+    } else if (!this.cachedPath || (this.pathNeedsUpdate && now - this.lastPathAt >= 83)) {
       const moving = this.lastDriveInput.forward || this.lastDriveInput.reverse
       const direction = cue.preview
       const stationaryInput = direction ? {
@@ -412,9 +494,14 @@ export class GameSession {
       } : undefined
       this.cachedPath = sim.predictSweep(moving ? { ...this.lastDriveInput, precision: true } : stationaryInput)
       this.lastPathAt = now
+      this.pathNeedsUpdate = false
     }
     const contact = sim.lastContact
+    const feedback = sim.feedback
     const replayFrame = this.replayFrame(now)
+    const contactPoint = contact && (now < this.contactUntil || this.state === 'replay') ? contact.point : undefined
+    const bayIssue = !contactPoint && this.state === 'driving' && Math.abs(sim.speed) < .03 &&
+      feedback?.kind === 'outside-goal' ? feedback.point : undefined
     this.world.render({
       pose: replayFrame?.pose ?? sim.pose, steering: replayFrame?.steering ?? sim.steering,
       phase: sim.phaseIndex, step: sim.stepIndex,
@@ -422,7 +509,7 @@ export class GameSession {
       discontinuous: this.replaySeek,
     }, {
       focus: cue?.focus, path: this.cachedPath,
-      contact: contact && (now < this.contactUntil || this.state === 'replay') ? contact.point : undefined,
+      contact: contactPoint, bayIssue,
       overview: this.overview,
       highContrast: this.settings.highContrast,
       reducedMotion: this.settings.reducedMotion,

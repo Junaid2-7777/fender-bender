@@ -638,7 +638,7 @@ export class DrivingSimulation {
       return { kind: 'heading', message: 'Trailer angle is outside the marked alignment', part: 'trailer' }
     }
     if (goal.keepClear?.some(zone => rectanglesOverlap(zone, body) || (trailer && rectanglesOverlap(zone, trailer)))) {
-      return { kind: 'keep-clear', message: 'Marked area must remain clear' }
+      return { kind: 'keep-clear', message: 'Keep the hatched strip clear' }
     }
     return undefined
   }
@@ -667,11 +667,11 @@ export class DrivingSimulation {
     }
     if (this.gate.rejected === 'wrong-entry') {
       const direction = goal.facing === 'forward' ? 'nose-first' : 'rear-first'
-      this.goalFeedback = { kind: 'wrong-entry', message: `This opening requires a ${direction} crossing` }
+      this.goalFeedback = { kind: 'wrong-entry', message: `Return fully behind the stripe, then cross ${direction}` }
     } else if (this.gate.rejected === 'missed-gate') {
-      this.goalFeedback = { kind: 'missed-gate', message: 'Crossing missed · outside the end marks' }
+      this.goalFeedback = { kind: 'missed-gate', message: 'Outside the end marks · return behind the stripe' }
     } else if (!this.gate.armed && range.min > EPSILON) {
-      this.goalFeedback = { kind: 'missed-gate', message: 'Crossing pending · approach side not crossed' }
+      this.goalFeedback = { kind: 'missed-gate', message: 'Approach from the arrow side of the stripe' }
     }
   }
 
