@@ -4,9 +4,9 @@ import type { Assistance, FamilyMeta, ScenarioMeta, VehicleClass } from './scena
 import { lockReason, nextUnfinished } from './progress'
 
 export const classInfo = {
-  car: { name: 'Car', number: '01', code: 'C', note: 'Approach, turn-in, and placement', detail: 'Thread city curbs, tight bays, and narrow corners.' },
-  suv: { name: 'SUV', number: '02', code: 'S', note: 'Width, front swing, and height', detail: 'Read the bigger footprint before you commit.' },
-  truck: { name: 'Truck + trailer', number: '03', code: 'T', note: 'Hitch angle, off-tracking, and recovery', detail: 'Put two bodies exactly where they need to go.' },
+  car: { name: 'Car', note: 'Tight bays and curbside gaps', detail: 'Thread city curbs, tight bays, and narrow corners.' },
+  suv: { name: 'SUV', note: 'Wide turns and low ceilings', detail: 'Read the bigger footprint before you commit.' },
+  truck: { name: 'Truck + trailer', note: 'Reverse and place a trailer', detail: 'Put two bodies exactly where they need to go.' },
 } as const
 
 export const assistanceInfo: Record<Assistance, { title: string; note: string; letter: string }> = {
@@ -59,9 +59,12 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
     const info = classInfo[key]
     const jobs = all.filter(candidate => candidate.mode === key).flatMap(candidate => candidate.variants)
     const count = jobs.filter(job => save.done[job.id]).length
-    return `<button type="button" class="class-card class-card--${key}" data-action="class" data-key="${key}" aria-pressed="${mode === key}">
-      <span class="class-card__name">${info.name}</span><span class="class-card__progress">${count}/${jobs.length}</span>
-      <span class="class-card__detail">${info.note}</span>
+    const portrait = import.meta.env.BASE_URL + 'art/vehicle-' + key + '.webp'
+    return `<button type="button" class="class-card class-card--${key}" data-action="class" data-key="${key}" aria-pressed="${mode === key}" aria-label="${info.name}, ${count} of ${jobs.length} jobs complete" aria-describedby="class-note-${key}">
+      <span class="class-card__name">${info.name}</span>
+      <span class="class-card__detail" id="class-note-${key}">${info.note}</span>
+      <span class="class-card__progress">${count}/${jobs.length}</span>
+      <img class="class-card__portrait" src="${safe(portrait)}" width="416" height="216" decoding="async" alt="">
     </button>`
   }).join('')
   const familyButtons = families.map((item, index) => {

@@ -118,7 +118,8 @@ button:disabled { cursor: default; opacity: .55; }
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: clamp(.8rem, 2.7vh, 1.65rem);
-  min-height: 100svh;
+  height: 100svh;
+  overflow: hidden;
   max-width: 94rem;
   margin-inline: auto;
   padding: max(1.15rem, var(--edge-top)) max(var(--edge-right), var(--garage-padding)) var(--edge-bottom) max(var(--edge-left), var(--garage-padding));
@@ -139,10 +140,13 @@ button:disabled { cursor: default; opacity: .55; }
   border-bottom: 1px solid var(--line);
 }
 .class-card {
+  --portrait-width: clamp(5.1rem, 11.5vw, 10.1rem);
   display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
+  grid-template-columns: minmax(0,1fr) var(--portrait-width);
+  grid-template-rows: auto auto auto;
+  align-content: start;
   align-items: center;
-  gap: .28rem .45rem;
+  gap: .24rem .42rem;
   background: transparent;
   border: 1px solid transparent;
   border-bottom-color: transparent;
@@ -157,9 +161,18 @@ button:disabled { cursor: default; opacity: .55; }
 .class-card--car { --class: var(--road); }
 .class-card--suv { --class: var(--mint); }
 .class-card--truck { --class: var(--contact); }
-.class-card__name { font: 750 clamp(1.35rem, 2.7vw, 2.25rem)/1 var(--display); }
-.class-card__progress { color: var(--class); font-weight: 760; font-variant-numeric: tabular-nums; font-size: .79rem; }
-.class-card__detail { color: var(--muted); font-size: .81rem; grid-column: 1 / -1; }
+.class-card__name { grid-area: 1 / 1; font: 750 clamp(1.25rem, 2.7vw, 2.25rem)/1 var(--display); }
+.class-card__progress { grid-area: 3 / 1; color: var(--class); font-weight: 760; font-variant-numeric: tabular-nums; font-size: .79rem; }
+.class-card__detail { grid-area: 2 / 1; color: var(--muted); font-size: .81rem; line-height: 1.4; }
+.class-card__portrait {
+  display: block;
+  grid-area: 1 / 2 / 4;
+  width: 100%;
+  height: auto;
+  align-self: center;
+  object-fit: contain;
+  pointer-events: none;
+}
 .garage-body {
   display: grid;
   grid-template-columns: minmax(13rem, .75fr) minmax(0, 1.45fr);
@@ -183,8 +196,8 @@ button:disabled { cursor: default; opacity: .55; }
   position: relative;
   align-content: start;
   min-height: 0;
-  max-height: max(15rem, calc(100svh - 223px));
   overflow: auto;
+  scrollbar-width: thin;
   overscroll-behavior: contain;
   padding: .25rem .24rem .32rem;
 }
@@ -209,7 +222,7 @@ button:disabled { cursor: default; opacity: .55; }
 .family-name { font-size: .9rem; line-height: 1.25; font-weight: 660; }
 .family-state { font-size: .73rem; color: var(--muted); }
 .family-row[data-locked="true"]:not([aria-pressed="true"]) .family-name { color: #c0ccc8; }
-.family-detail { align-self: start; min-width: 0; padding-top: .2rem; }
+.family-detail { align-self: stretch; min-width: 0; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; padding: .2rem .25rem .35rem; }
 .family-heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .family-id { color: var(--muted); font-size: .77rem; white-space: nowrap; }
 .family-detail h2 { font: 740 clamp(2.05rem, 4.1vw, 3.7rem)/.98 var(--display); text-wrap: balance; }
@@ -479,19 +492,21 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   .title-menu .button { min-height: 36px; }
   .title-menu .button--primary { min-height: 42px; font-size: 1rem; }
   .title-foot { margin-top: .6rem; font-size: .66rem; }
-  .garage { --garage-padding: 1rem; min-height: 0; height: 100svh; overflow: hidden; gap: .6rem; padding-top: var(--edge-top); }
+  .garage { --garage-padding: 1rem; gap: .6rem; padding-top: var(--edge-top); }
   .garage-head h1 { font-size: 2.08rem; }
   .garage-head .button { min-height: 36px; padding: .42rem .68rem; }
-  .class-card { min-height: 40px; padding: .46rem .65rem; }
+  .class-card { --portrait-width: clamp(3rem, 10.5vw, 6.1rem); min-height: 44px; padding: .28rem .54rem; }
+  .class-card__name { font-size: clamp(1.1rem, 2.8vw, 1.65rem); }
+  .class-card__progress { grid-area: 2 / 1; font-size: .68rem; }
+  .class-card__portrait { grid-row: 1 / 3; }
   .class-card__detail { display: none; }
   .garage-body { grid-template-columns: minmax(10rem, .78fr) minmax(0,1.45fr); gap: .8rem; }
   .family-browser__header { padding: 0 .3rem .26rem; }
   .family-browser__header h2 { font-size: 1.15rem; }
   .family-browser > .button { min-height: 36px; padding: .35rem .65rem; font-size: .75rem; margin-top: .3rem; }
-  .family-list { max-height: none; }
   .family-row { min-height: 38px; grid-template-columns: 1.45rem minmax(0,1fr) auto; padding-block: .31rem; }
   .family-name { font-size: .79rem; }
-  .family-detail { align-self: stretch; overflow: auto; overscroll-behavior: contain; padding: .16rem .25rem .3rem; }
+  .family-detail { padding: .16rem .25rem .3rem; }
   .family-detail h2 { font-size: 1.93rem; }
   .family-description { font-size: .78rem; margin-top: .32rem; }
   .work-orders { margin-top: .58rem; }
@@ -515,18 +530,19 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   .hero-shade { background: linear-gradient(0deg, #09141afb 2%, #09141ae4 31%, #09141a12 79%); }
   .title-content { width: min(88vw, 35rem); margin-left: max(6vw, env(safe-area-inset-left)); }
   .wordmark { font-size: clamp(4.75rem, 17vw, 9rem); }
-  .garage { --garage-padding: .8rem; }
+  .garage { --garage-padding: .8rem; height: auto; min-height: 100svh; overflow: visible; }
   .garage-head { gap: .35rem; }
   .garage-head .button { padding: .5rem .55rem; font-size: .74rem; }
   .garage-head h1 { font-size: clamp(1.75rem, 6.5vw, 2.55rem); }
   .class-strip { gap: .4rem; }
-  .class-card { padding: .55rem .65rem; }
+  .class-card { grid-template-columns: minmax(0,1fr); justify-items: start; padding: .43rem .56rem; }
   .class-card__name { font-size: clamp(1rem, 4.1vw, 1.7rem); }
   .class-card__detail { display: none; }
   .class-card__progress { font-size: .69rem; }
+  .class-card__portrait { grid-area: 2 / 1; width: min(100%, 6rem); justify-self: center; }
   .garage-body { display: flex; flex-direction: column; gap: .5rem; }
   .family-list { max-height: 10.5rem; }
-  .family-detail { padding: .4rem .25rem 1rem; }
+  .family-detail { overflow: visible; padding: .4rem .25rem 1rem; }
   .work-order { grid-template-columns: auto clamp(3.2rem, 15vw, 6rem) minmax(0,1fr) auto; gap: .5rem; padding-inline: .44rem; }
   .work-order__sign { width: 1.45rem; height: 1.48rem; }
   .work-order__content strong { font-size: .86rem; }
