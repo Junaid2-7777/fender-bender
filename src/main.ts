@@ -15,7 +15,7 @@ import { viewportIssue, type ViewportIssue } from './viewport'
 type Overlay = 'options' | 'bindings' | 'credits' | 'controls' | 'confirm' | 'viewport' | 'game' | ''
 type Confirmation = 'restart' | 'leave' | 'reset' | 'checkpoint'
 type BlockedViewport = Exclude<ViewportIssue, ''>
-type DialogStyle = 'checkpoint' | 'result' | 'replay'
+type DialogStyle = 'brief' | 'checkpoint' | 'result' | 'replay'
 
 const app = document.querySelector<HTMLElement>('#app')!
 const page = document.createElement('div')
@@ -362,7 +362,8 @@ function showGameDialog(pausedFocus = 'button'): void {
       && !familiesFor(meta.mode).some(family => family.variants.some(variant => save.done[variant.id]))
     const introduction = firstRun ? drivingControls(save.settings, isTouch) : ''
     dialogContent('game', panel(tag, meta.place, `<p>${safe(meta.objective)}</p>${introduction}`,
-      button('start-drive', 'Start driving', { primary: true }) + button('level-select', 'Level select')))
+      button('start-drive', 'Start driving', { primary: true }) + button('level-select', 'Level select')),
+    'button', 'brief')
   } else if (game.state === 'phase') {
     const part = `${meta.id} · Part ${sim.phaseIndex + 1} of ${meta.phases.length}`
     dialogContent('game', panel(part, sim.phase.label, `<p>${safe(game.goalLabel)}</p>`,

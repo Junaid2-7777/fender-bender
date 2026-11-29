@@ -192,6 +192,7 @@ button:disabled { cursor: default; opacity: .55; }
 .family-browser__header span { color: var(--muted); font-size: .74rem; white-space: nowrap; }
 .family-list {
   display: grid;
+  grid-auto-rows: max-content;
   position: relative;
   align-content: start;
   min-height: 0;
@@ -550,6 +551,13 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   .options-grid { grid-template-columns: 1fr; }
 }
 
+@media (max-height: 280px) and (orientation: landscape) {
+  .garage { gap: .42rem; }
+  .garage-head h1 { font-size: 1.19rem; }
+  .class-card { --portrait-width: 2.05rem; padding: .17rem .43rem; }
+  .class-card__name { font-size: 1rem; }
+}
+
 .dialog--replay {
   inset: auto auto calc(var(--edge-bottom) + .4rem) 50%;
   transform: translateX(-50%);
@@ -563,15 +571,17 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 .dialog--replay .dialog-actions { margin-top: .4rem; }
 .dialog--replay .button { min-height: 36px; }
 .dialog--replay::backdrop { background: #07141a25; }
-#app:has(:is(.dialog--replay, .dialog--checkpoint, .dialog--result)[open]) .game-screen > :not(#world, .game-header),
-#app:has(:is(.dialog--replay, .dialog--checkpoint, .dialog--result)[open]) .game-actions { visibility: hidden; }
+#app:has(:is(.dialog--brief, .dialog--replay, .dialog--checkpoint, .dialog--result)[open]) .game-screen > :not(#world, .game-header),
+#app:has(:is(.dialog--replay, .dialog--checkpoint)[open]) .game-actions,
+#app:has(:is(.dialog--brief, .dialog--result)[open]) .game-header { visibility: hidden; }
+.dialog--brief { border-top: 3px solid var(--road); }
 .dialog--checkpoint, .dialog--result { width: min(29rem, calc(100vw - 2rem)); }
-.dialog--checkpoint::backdrop, .dialog--result::backdrop { background: #07141a52; }
-.dialog--checkpoint h2, .dialog--result h2 { font-size: clamp(1.8rem, 5.5vw, 2.7rem); }
+.dialog--brief::backdrop, .dialog--checkpoint::backdrop, .dialog--result::backdrop { background: #07141a52; }
+.dialog--brief h2, .dialog--checkpoint h2, .dialog--result h2 { font-size: clamp(1.8rem, 5.5vw, 2.7rem); }
 .dialog--result { border-top: 3px solid var(--mint); }
 
 @media (orientation: landscape) {
-  .dialog--checkpoint, .dialog--result {
+  .dialog--brief, .dialog--checkpoint, .dialog--result {
     inset: auto var(--edge-right) var(--edge-bottom) auto;
     margin: 0;
   }
@@ -581,6 +591,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 @media (any-pointer: coarse) {
   .game-actions .button, .guide button, .touch-controls button, .dialog--replay .button { min-height: 44px; }
 }
+.touch-input .family-row { min-height: 44px; }
 .touch-input .guide button { min-width: 44px; height: 44px; margin: -.42rem -.42rem -.16rem 0; }
 .touch-input #coach-button, .touch-input .contact .button { min-height: 44px; }
 .objective-line { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; }
@@ -616,7 +627,8 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 .replay-timeline #replay-time { min-width: 3.4em; color: var(--chalk); font-variant-numeric: tabular-nums; text-align: end; }
 
 @media (max-height: 420px) and (orientation: landscape) {
-  .dialog--checkpoint[open], .dialog--result[open] {
+  #app:has(.dialog--replay[open]) .game-header { visibility: hidden; }
+  .dialog--brief[open], .dialog--checkpoint[open], .dialog--result[open] {
     display: grid;
     grid-template-columns: minmax(0, .85fr) minmax(0, 1.25fr);
     align-items: center;
@@ -624,12 +636,12 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
     padding: .6rem .8rem .72rem;
     width: min(36rem, calc(100vw - var(--edge-left) - var(--edge-right)));
   }
-  .dialog--checkpoint .panel-title, .dialog--result .panel-title { grid-area: 1 / 1; }
-  .dialog--checkpoint h2, .dialog--result h2 { font-size: 1.75rem; }
-  .dialog--checkpoint > p, .dialog--result .result-stats { grid-area: 2 / 1; margin: 0; }
-  .dialog--checkpoint .modal-tag, .dialog--result .modal-tag { margin-top: .25rem; }
+  :is(.dialog--brief, .dialog--checkpoint, .dialog--result) .panel-title { grid-area: 1 / 1; }
+  :is(.dialog--brief, .dialog--checkpoint, .dialog--result) h2 { font-size: 1.75rem; }
+  .dialog--brief > p, .dialog--checkpoint > p, .dialog--result .result-stats { grid-area: 2 / 1; margin: 0; }
+  :is(.dialog--brief, .dialog--checkpoint, .dialog--result) .modal-tag { margin-top: .25rem; }
   .dialog--result > p { grid-area: 3 / 1 / 4 / -1; margin-top: .25rem; }
-  .dialog--checkpoint .dialog-actions, .dialog--result .dialog-actions {
+  :is(.dialog--brief, .dialog--checkpoint, .dialog--result) .dialog-actions {
     grid-area: 1 / 2 / 3;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -639,7 +651,33 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   }
   .dialog--checkpoint[open] { grid-template-columns: minmax(0, 1fr) minmax(7rem, .62fr); }
   .dialog--checkpoint .dialog-actions { grid-template-columns: minmax(0, 1fr); }
-  .dialog--checkpoint .dialog-actions .button, .dialog--result .dialog-actions .button {
+  .dialog--brief[open] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .dialog--brief .panel-title {
+    grid-area: 1 / 1 / 2 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .55rem;
+  }
+  .dialog--brief .panel-title h2 { font-size: clamp(1.24rem, 4.7vw, 1.75rem); }
+  .dialog--brief .modal-tag { flex: none; font-size: .64rem; }
+  .dialog--brief > p { align-self: start; font-size: .8rem; line-height: 1.27; }
+  .dialog--brief .driving-controls {
+    grid-area: 2 / 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .2rem .45rem;
+    margin: 0;
+  }
+  .dialog--brief .driving-controls div { padding-block: .2rem .12rem; }
+  .dialog--brief .driving-controls dt { font-size: .66rem; }
+  .dialog--brief .driving-controls dd { font-size: .75rem; }
+  .dialog--brief .dialog-actions { grid-area: 2 / 2; }
+  .dialog--brief:has(.driving-controls) .dialog-actions {
+    grid-area: 3 / 1 / 4 / -1;
+    display: flex;
+    justify-content: end;
+  }
+  :is(.dialog--brief, .dialog--checkpoint, .dialog--result) .dialog-actions .button {
     min-width: 0;
     padding: .32rem .45rem;
     font-size: .79rem;
@@ -647,7 +685,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   }
   .dialog--result .result-stats { grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr)); gap: .3rem; }
   .dialog--result .result-stats div { padding-top: .22rem; }
-  .touch-input .dialog--checkpoint .button, .touch-input .dialog--result .button { min-height: 44px; }
+  .touch-input :is(.dialog--brief, .dialog--checkpoint, .dialog--result) .button { min-height: 44px; }
   .dialog--replay[open] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -668,4 +706,15 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   }
   .dialog--replay .button { min-width: 0; padding-inline: .64rem; font-size: .82rem; }
   .replay-timeline { grid-area: 3 / 1 / 4 / -1; gap: .4rem; margin-top: .22rem; font-size: .68rem; }
+}
+
+@media (max-height: 280px) and (orientation: landscape) {
+  .dialog--brief .driving-controls {
+    grid-area: 3 / 1 / 4 / -1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .dialog--brief:has(.driving-controls) .dialog-actions {
+    grid-area: 2 / 2;
+    display: grid;
+  }
 }

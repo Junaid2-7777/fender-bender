@@ -202,7 +202,7 @@ export function drivingControls(settings: Settings, touch: boolean): string {
     <div><dt>Steer</dt><dd>${key('left')} ${key('right')}</dd></div>
     <div><dt>Move</dt><dd>${key('forward')} ${key('reverse')}</dd></div>
     <div><dt>Brake</dt><dd>${key('brake')}</dd></div>
-    <div><dt>Crawl</dt><dd>Hold ${key('precision')}</dd></div>
+    <div><dt>Crawl (hold)</dt><dd>${key('precision')}</dd></div>
   </dl>`
 }
 
