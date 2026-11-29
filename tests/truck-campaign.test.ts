@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { campaignScenarios, loadScenario } from '../src/campaign'
-import { DrivingSimulation, type DriveInput } from '../src/simulation'
+import { pickCue } from '../src/coaching'
+import { DrivingSimulation, pointInRectangle, type DriveInput } from '../src/simulation'
 
 const driveFrames = [156, 79, 46] as const
 
@@ -42,6 +43,40 @@ const witnesses: Record<string, string> = {
 
 const trucks = campaignScenarios.filter(scenario => scenario.mode === 'truck')
 
+const commands = {
+  F: { forward: true },
+  FL: { forward: true, left: true },
+  FR: { forward: true, right: true },
+  B: { reverse: true },
+  BL: { reverse: true, left: true },
+  BR: { reverse: true, right: true },
+} satisfies Record<string, DriveInput>
+
+type Move = readonly [command: keyof typeof commands, frames: number]
+
+// Full-length holds keep the gate approach and dock setup in recognizable legs.
+const dispatchRoutes = {
+  'T10-A': [['F', 1680], ['FL', 249], ['F', 740], ['FL', 249], ['F', 1024], ['B', 581], ['BL', 54]],
+  'T10-B': [['F', 1680], ['FR', 249], ['F', 740], ['FR', 249], ['F', 1290], ['B', 984], ['BR', 94], ['F', 94]],
+  'T10-C': [['F', 1680], ['FL', 249], ['F', 740], ['FL', 249], ['F', 1290], ['B', 740], ['BL', 58]],
+} satisfies Record<string, Move[]>
+
+function hold(sim: DrivingSimulation, input: DriveInput, frames: number): void {
+  for (let frame = 0; frame < frames && !sim.complete && !sim.needsPhaseResume; frame++) sim.step(input)
+}
+
+function drive(sim: DrivingSimulation, input: DriveInput, frames: number): void {
+  if (sim.needsPhaseResume) sim.resumePhase()
+  const steering = { right: input.right, left: input.left }
+  hold(sim, steering, 39)
+  hold(sim, { ...input, precision: true }, frames)
+  hold(sim, { ...steering, brake: true }, 7)
+}
+
+function follow(sim: DrivingSimulation, moves: readonly Move[]): void {
+  for (const [command, frames] of moves) drive(sim, commands[command], frames)
+}
+
 test('every truck scenario has a driving witness', () => {
   assert.deepEqual(Object.keys(witnesses).sort(), trucks.map(scenario => scenario.id).sort())
 })
@@ -49,20 +84,69 @@ test('every truck scenario has a driving witness', () => {
 for (const { id } of trucks) {
   test(`${id} completes without contact using digital steering`, async () => {
     const sim = new DrivingSimulation(await loadScenario(id))
-    const hold = (input: DriveInput, frames: number) => {
-      for (let frame = 0; frame < frames && !sim.complete; frame++) sim.step(input)
-    }
     for (const move of witnesses[id].split(' ')) {
       const maneuver = move.charCodeAt(1) - 'a'.charCodeAt(0)
       const right = maneuver >= 3 && maneuver < 6
       const left = maneuver >= 6
-      if (sim.needsPhaseResume) sim.resumePhase()
-      hold({ right, left }, 39)
-      hold({ right, left, forward: move[0] === 'F', reverse: move[0] === 'R', precision: true }, driveFrames[maneuver % 3])
-      hold({ right, left, brake: true }, 7)
+      drive(sim, { right, left, forward: move[0] === 'F', reverse: move[0] === 'R' }, driveFrames[maneuver % 3])
       assert.equal(sim.contactCount, 0, `${id} touched ${sim.lastContact?.obstacleId ?? 'an obstacle'}`)
     }
-    hold({ brake: true }, 25)
+    hold(sim, { brake: true }, 25)
     assert.equal(sim.clean, true, `${id} stopped at objective ${sim.stepIndex + 1}: ${sim.feedback?.message ?? 'unfinished'}`)
   })
 }
+
+test('yard routes stay clean when any one hold ends 100 ms early or late', async () => {
+  for (const [id, moves] of Object.entries(dispatchRoutes)) {
+    const scenario = await loadScenario(id)
+    for (const [shifted, offset] of [[-1, 0], ...moves.flatMap((_, index) => [[index, -6], [index, 6]])]) {
+      const sim = new DrivingSimulation(scenario)
+      const trial = shifted < 0 ? id : `${id} move ${shifted + 1} (${offset} frames)`
+      moves.forEach(([command, frames], index) => {
+        drive(sim, commands[command], frames + (index === shifted ? offset : 0))
+        assert.notEqual(sim.feedback?.kind, 'articulation', `${trial} reached the hitch limit`)
+      })
+      hold(sim, { brake: true }, 25)
+      assert.equal(sim.contactCount, 0, `${trial} touched ${sim.lastContact?.obstacleId}`)
+      assert.equal(sim.clean, true, `${trial} stopped at ${sim.goal?.label ?? sim.feedback?.message}`)
+    }
+  }
+})
+
+test('dock coaching points from the apron to the rails and then the bay mouth', async () => {
+  const sim = new DrivingSimulation(await loadScenario('T07-A'))
+  const coach = () => pickCue(sim.phase.cues, sim.pose, sim.stepIndex, 'guided')
+  const staging = coach()?.focus
+  assert.match(coach()?.text ?? '', /pull forward into the marked apron/)
+  follow(sim, [['B', 740]])
+  assert.match(coach()?.text ?? '', /pull forward into the marked apron/)
+  follow(sim, [['FR', 430], ['F', 326]])
+  assert.ok(staging && pointInRectangle(staging, sim.pose))
+  assert.match(coach()?.text ?? '', /compare the trailer’s long sides with the marked rails/)
+  follow(sim, [['BR', 136], ['B', 565]])
+  assert.match(coach()?.text ?? '', /Back through the gap/)
+  assert.equal(sim.contactCount, 0)
+
+  const mirrored = new DrivingSimulation(await loadScenario('T07-B'))
+  const hint = () => pickCue(mirrored.phase.hints, mirrored.pose, mirrored.stepIndex, 'hint')
+  const mirroredApron = hint()?.focus
+  assert.match(hint()?.text ?? '', /Pull forward into the open apron/)
+  follow(mirrored, [['B', 565], ['FL', 430], ['FR', 34], ['FL', 187], ['FR', 187]])
+  assert.ok(mirroredApron && pointInRectangle(mirroredApron, mirrored.pose))
+  follow(mirrored, [['B', 565], ['BL', 58], ['B', 565]])
+  assert.match(hint()?.text ?? '', /Check both trailer corners/)
+  assert.equal(mirrored.contactCount, 0)
+})
+
+test('the turnaround coach leads a forward loop from the turning area to the exit', async () => {
+  const sim = new DrivingSimulation(await loadScenario('T08-A'))
+  const coach = () => pickCue(sim.phase.cues, sim.pose, sim.stepIndex, 'guided')
+  follow(sim, [['F', 1290]])
+  assert.equal(sim.stepIndex, 1)
+  assert.match(coach()?.text ?? '', /wide forward loop/)
+  follow(sim, [['F', 94], ['FL', 430], ['F', 136], ['FL', 249], ['F', 136], ['FL', 187], ['F', 94], ['FL', 187], ['F', 1680]])
+  assert.match(coach()?.text ?? '', /between the ends of the stripe/)
+  follow(sim, [['FR', 326]])
+  assert.equal(sim.contactCount, 0)
+  assert.equal(sim.clean, true)
+})

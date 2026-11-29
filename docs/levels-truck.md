@@ -126,7 +126,7 @@ A midnight cab with an ochre ribbed trailer passes a railway maintenance van and
 
 ## T08 · Turn the full rig around in a dead end
 
-Use more than one change of direction to leave facing back toward the entrance. Teach the player to pick a setup side and use a recessed bay for controlled reversing before the final forward arc. Mark the turning area and leave room to recover in the recess. Each variant records the visit once the full rig enters the turning area. Finish by driving cab-first out through the original entrance and clearing the gate with the trailer tail.
+Turn on the open side of the yard. A wide forward loop works when the trailer has enough clearance. If the turn tightens, back into the recess and pull forward again. Each variant records the visit once the full rig enters the painted turning area. Finish by driving cab-first out through the original entrance and clearing the gate with the trailer tail.
 
 ### T08-A · Reservoir lay-by · Guided
 

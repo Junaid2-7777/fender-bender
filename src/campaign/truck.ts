@@ -129,7 +129,9 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
   const x = isParallel ? 8.85 : isOffset ? 4.2 + i * 0.36 : 0.5 * i
   const bay = box(x, isParallel ? -3.6 : -11.65, (isParallel ? 5.75 : dock ? 6.4 : 6.5) - i * 0.4, (isParallel ? 21.2 : 16.5) - i * 0.3, yaw)
   const tail = box(...along(bay, -bay.length / 2 + 0.85), bay.width, 1.65, yaw)
-  const approach = box(...along(bay, bay.length / 2 + (dock ? 8.2 : 11.4), isParallel ? -6.3 : -1.3), 10.2, 13.8, yaw)
+  const approach = box(...along(bay, bay.length / 2 + 11.4, isParallel ? -6.3 : -1.3), 10.2, 13.8, yaw)
+  const apron = box([7.2, 9.2, 4.2][i], 16.8 + i, 7.4, 9.0)
+  const railExtension = box(...along(bay, bay.length / 2 + 4.4), bay.width, 8.8, yaw)
   const start = isParallel ? pose(x - 4.6 - i * 0.22, 16.4 - i * 0.7, 0, 0)
     : dock ? pose(15.2 + i * 0.46, 6.8 + i * 0.76, right, right)
       : pose(...along(bay, (isOffset ? 28.7 : 25.9) - i * 0.35, isOffset ? -5.0 - i * 0.54 : -0.74 - i * 0.68), yaw - 0.015 * i, yaw - 0.015 * i)
@@ -148,31 +150,44 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
   const turning = box(bay.x, bay.z + (isParallel ? 5.8 : isOffset ? 9.5 : 12.5), 17.5, sideways ? 21 : 15, yaw)
   const settleNear = sideways ? box(...along(bay, 2.6), bay.width - 1.2, bay.length + 5.2, yaw)
     : box(bay.x, bay.z + 7.5, 9.6, 16, yaw)
-  const approachText = dock ? 'Use the open yard to point the back of the trailer at the dock opening.'
+  const dockHeading = { yaw, tolerance: 0.72 }
+  const approachText = dock ? 'Back across the yard to make room, then pull forward into the marked apron with the cab pointing away from the dock.'
     : isParallel ? 'Back beside the truck ahead. Use its rear bumper to check that the trailer’s back corner has room to swing into the gap.'
       : isOffset ? 'Back beside the bay. As the trailer tail reaches the opening, aim it between the parked vehicles.'
         : 'The trailer already faces along the diagonal bay. Keep its long side in line with the painted stripes.'
   const entryText = isParallel ? 'Bring the trailer’s curb-side corner toward the open middle of the gap. Leave the cab room in the lane.'
     : isOffset ? 'Watch the trailer tail move across the near bay stripe. Leave room for the cab to swing in the aisle.'
-      : 'Back a little at a time. Watch the trailer corner at the opening and leave room for the cab to swing.'
+      : dock ? 'Back through the gap a little at a time. Watch the trailer corner at the opening and leave room for the cab to swing.'
+        : 'Back a little at a time. Watch the trailer corner at the opening and leave room for the cab to swing.'
   const settleText = sideways ? 'Once both trailer sides follow the bay lines, straighten the cab and stop with both inside.'
-    : 'As the trailer lines up, straighten the cab to match. Stop with both inside the box.'
-  const mirroredDock = dock && i === 1
-  const hintText = dock ? (mirroredDock ? 'Line up the trailer with both bay rails before backing between the parked vehicles.' : 'Watch the back corner of the trailer nearest the dock opening.')
-    : isParallel ? 'Aim the back of the trailer into the open length between the parked vehicles. Leave room at the front for the cab to straighten.'
-      : isOffset ? 'The bay is beside the trailer’s straight path. There’s room to make a shallow sideways move before the trailer reaches the rear line.'
-        : 'Use the diagonal stripes as your straight line. Check both sides of the trailer as you back.'
+    : dock ? 'Straighten the cab to match the trailer. Stop with both inside the box and the trailer short of the loading face.'
+      : 'As the trailer lines up, straighten the cab to match. Stop with both inside the box.'
+  const hintText = isParallel ? 'Aim the back of the trailer into the open length between the parked vehicles. Leave room at the front for the cab to straighten.'
+    : isOffset ? 'The bay is beside the trailer’s straight path. There’s room to make a shallow sideways move before the trailer reaches the rear line.'
+      : 'Use the diagonal stripes as your straight line. Check both sides of the trailer as you back.'
   return {
     spawn: start, bounds: box(0.8, 1, 53, 61), obstacles,
     phases: [phase('Back into the marked bay', [markedRigPark('Stop with the cab and trailer aligned inside the bay', bay)], [
-      cue(approachText, isParallel ? obstacles[0] : approach, { preview: dock ? 'off' : 'reverse' }),
-      cue(entryText, mouth, { near: turning, preview: 'reverse' }),
-      cue(settleText, tail, { near: settleNear, heading: sideways ? { yaw, tolerance: 0.25 } : undefined, preview: 'off' }),
+      cue(approachText, dock ? apron : isParallel ? obstacles[0] : approach, { preview: dock ? 'off' : 'reverse' }),
+      ...(dock ? [cue('Aim the trailer tail through the gap. Pause before the mouth and compare the trailer’s long sides with the marked rails.', railExtension, {
+        near: apron, heading: dockHeading, preview: 'off',
+      })] : []),
+      cue(entryText, mouth, { near: turning, heading: dock ? dockHeading : undefined, preview: 'reverse' }),
+      cue(settleText, tail, { near: settleNear, heading: sideways || dock ? { yaw, tolerance: 0.25 } : undefined, preview: 'off' }),
     ], [
-      cue(hintText, mouth, { preview: mirroredDock ? 'off' : 'reverse', followUp: mirroredDock
-        ? 'If the trailer is still angled at the opening, pull forward into the apron and line it up before backing again.'
-        : 'If the trailer has space but the cab is still angled, use a little forward room to straighten before backing again.' }),
-      cue('The hitch is at its turning limit. Pull forward to bring cab and trailer closer to one line.', approach, { recovery: 'articulation', preview: 'forward' }),
+      ...(dock ? [
+        cue('Pull forward into the open apron so you can aim the back of the trailer at the gap.', apron, {
+          preview: 'off', followUp: 'Pause before the mouth. Compare the trailer’s long sides with the rails and pull up again if the angle is too steep.',
+        }),
+        cue('Check both trailer corners against the rails before backing between the parked vehicles.', railExtension, {
+          near: turning, heading: dockHeading, preview: 'off',
+          followUp: 'If one gap is closing quickly, stop and pull forward into the apron to line up before backing again.',
+        }),
+      ] : [cue(hintText, mouth, {
+        preview: 'reverse',
+        followUp: 'If the trailer has space but the cab is still angled, use a little forward room to straighten before backing again.',
+      })]),
+      cue('The hitch is at its turning limit. Pull forward to bring cab and trailer closer to one line.', dock ? apron : approach, { recovery: 'articulation', preview: 'forward' }),
     ])], view: { center: { x: x - 1.1, z: bay.z + 10.2 }, size: 37 + i },
   }
 }
@@ -181,6 +196,8 @@ function turnaround(art: Site, i: Variant): Layout {
   const pocket = box(2.45 + i * 0.8, 12.7 + i * 0.2, 24.8 - i * 0.2, 22.8)
   const recess = box(9.2, 11.7, 10.2, 11.2)
   const exit = box(-2.4, -9.1, 13.0, 0.28, halfTurn)
+  const exitLane = box(exit.x, exit.z + 1, exit.width + 3, 19, halfTurn)
+  const exitHeading = { yaw: halfTurn, tolerance: 0.85 }
   return {
     spawn: pose(-3.75 + i * 0.33, -6.2 - i * 0.25), bounds: box(1.0, 3.9, 39.6, 60.7),
     obstacles: [prop('End retaining wall', 'wall', box(0.7, 27.4 - i * 0.5, 36.8, 0.95), art.accent, 1.3),
@@ -190,12 +207,15 @@ function turnaround(art: Site, i: Variant): Layout {
       neighbor(art, 2, -13.5, -13.6, right)],
     phases: [phase('Turn around and bring the rig out', [visit('Bring the whole rig into the turning area', pocket), gate('Drive out cab-first', exit)], [
       cue('Bring the whole trailer into the painted area. Leave room for the cab to turn before the far wall.', pocket, { step: 0, preview: 'forward' }),
-      cue('Use the recess beyond the short block to reverse and turn. Leave space between the trailer and the far wall.', recess, { step: 1, preview: 'reverse' }),
-      cue('Aim the cab down the lane beside the long wall. Keep going until the trailer tail clears the stripe.', exit, { step: 1, heading: { yaw: halfTurn, tolerance: 0.35 }, preview: 'forward' }),
+      cue('Make a wide forward loop around the open side. If the turn gets tight, back into the recess beyond the short block and pull forward again.', recess, { step: 1, preview: 'forward' }),
+      cue('Aim the cab between the ends of the stripe beside the long wall. Keep going until the trailer tail clears it.', exit, { step: 1, near: exitLane, heading: exitHeading, preview: 'forward' }),
     ], [
       cue('The trailer must be all the way into the marked area first. Leave a gap between the cab and the far wall.', pocket, { step: 0, preview: 'forward' }),
-      cue('Turn in the recess beyond the short block, then aim the cab back toward the stripe beside the long wall.', recess, {
-        step: 1, preview: 'reverse', followUp: 'If the hitch bends too far, pull forward to straighten. The exit counts after the trailer tail crosses.',
+      cue('Use the open side beyond the short block for a wide forward loop.', recess, {
+        step: 1, preview: 'forward', followUp: 'If the turn gets tight, back into the recess to make room and pull forward again.',
+      }),
+      cue('Aim between the end marks and keep going until the trailer tail clears the stripe.', exit, {
+        step: 1, near: exitLane, heading: exitHeading, preview: 'forward',
       }),
     ])], view: { center: { x: 0, z: 5.0 }, size: 44 },
   }
