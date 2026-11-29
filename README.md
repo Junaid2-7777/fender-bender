@@ -4,6 +4,13 @@ Fender Bender is a 3D browser game about getting vehicles into tight spaces and 
 
 **Status:** Design and planning. There is no playable build yet.
 
+## Design documentation
+
+- [Game design and roadmap](docs/game-design.md) covers menus, controls, camera, landscape play, assistance, and progression.
+- [Art and production design](docs/production-design.md) covers the medium-poly visual style, level-specific loading, graphics settings, and handheld performance targets.
+- [Car](docs/levels-car.md), [SUV](docs/levels-suv.md), and [Truck + trailer](docs/levels-truck.md) each have ten maneuver families and 30 scenarios across Guided, On Demand, and Solo.
+- [Parallel-parking scenario catalog](docs/parallel-parking.md) collects 48 additional briefs and links to video references for entry, recovery, departure, and articulated staging.
+
 ## Three modes
 
 | Mode | What you practise | Example job |

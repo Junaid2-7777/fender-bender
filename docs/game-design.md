@@ -2,7 +2,9 @@
 
 Fender Bender is a 3D browser game about fitting vehicles through awkward spaces. Set up a turn, watch the corner most likely to hit, and make another pass when the angle is wrong. A small move can take a compact car out of trouble. The same move in a truck can send the back of its trailer toward a wall.
 
-The campaign proposes **three vehicle classes, ten maneuver families per class, and three playable scenarios per family**. The 30 families yield 90 scenarios. Within a family, a player learns the maneuver with live coaching, tries it in a new setting with hints on demand, and applies it independently in a third layout. [Art and production design](production-design.md)
+The campaign proposes **three vehicle classes, ten maneuver families per class, and three playable scenarios per family**. The 30 families yield 90 scenarios. Within a family, a player learns the maneuver with live coaching, tries it in a new setting with hints on demand, and applies it independently in a third layout. [Car levels](levels-car.md) · [SUV levels](levels-suv.md) · [Truck and trailer levels](levels-truck.md)
+
+The parallel-parking catalog adds 48 briefs that can inform the core curbside jobs or become later families. The production chapter establishes the visual style and the asset lifecycle for whichever scenario is selected. [Parallel-parking scenarios and video references](parallel-parking.md) · [Art and production design](production-design.md)
 
 ## The kind of game this is
 
@@ -134,7 +136,7 @@ Confirm the car-to-truck difficulty curve, the product meaning of Clean, and whe
 
 ### 1 · Prove the driving feel in test maps
 
-Prototype low-speed steering, stopping, forward and reverse, collision recovery, and goal checks on simple test geometry. Add the fixed overhead view and the three handling classes before investing in scenery. Prove touch and keyboard can make the same small corrections. Then check rig articulation, off-tracking, reversing, and forward recovery from a steep hitch angle. **Exit:** each class has a repeatable clean reference route, the player can disengage from contact, and all pause or focus interruptions neutralize input.
+Prototype low-speed steering, stopping, forward and reverse, collision recovery, and goal checks on simple test geometry. Add the fixed overhead view and the three handling classes before investing in scenery. Prove touch and keyboard can make the same small corrections. Then check rig articulation, off-tracking, reversing, and forward recovery from a steep hitch angle. Move on when each class has a repeatable clean reference route, the player can disengage from contact, and all pause or focus interruptions neutralize input.
 
 ### 2 · Build a polished vertical slice
 
@@ -146,8 +148,12 @@ Author seven maneuver families per class, including one slice family in each cla
 
 ### 4 · Complete the proposed campaign
 
-Add the final three families per class to reach 90 scenarios. Use these for advanced turns, combined skills, tricky departures, and deliberately authored changes between parking and return. Check that newly introduced concepts are taught at the right point in the campaign. **Exit:** each family has three demonstrably distinct scenes and applicable handling. Playtesters can identify what they learned in Guided and apply it in Solo. Contacts and retries in later jobs can be traced to readable maneuver constraints.
+Add the final three families per class to reach 90 scenarios. Use these for advanced turns, combined skills, tricky departures, and deliberately authored changes between parking and return. Check that newly introduced concepts are taught at the right point in the campaign. The campaign is ready for release testing when each family has three distinct settings, vehicles, and layouts. Playtesters can identify what they learned in Guided and apply it in Solo. Contacts and retries in later jobs can be traced to readable maneuver constraints.
 
 ### 5 · Verify and prepare release
 
-Run the full campaign and browser matrix. Verify per-scenario downloads, memory behavior across repeated switches, both landscape directions, keyboard and touch, interrupted downloads, missing saves, high contrast, lower graphics, the credits manifest, and all completion paths. Tune based on players getting stuck, especially around low-speed steering, bulb wording, trailer setup, and touch framing. **Exit:** the hosted game can be opened directly and played through on the supported targets, every scenario has a verified clean route, and performance and asset license checks pass.
+Run the full campaign and browser matrix. Verify per-scenario downloads, memory behavior across repeated switches, both landscape directions, keyboard and touch, interrupted downloads, missing saves, high contrast, lower graphics, the credits manifest, and all completion paths. Tune based on players getting stuck, especially around low-speed steering, bulb wording, trailer setup, and touch framing. Release when the hosted game can be opened directly and played through on the supported targets, every scenario has a verified clean route, and performance and asset license checks pass.
+
+### 6 · Expand the curbside campaign
+
+Use the parallel-parking catalog during core playtests to vary cross-street width, approach space, neighbor geometry, and departure blockers independently. After the core is validated, prototype three additional families around restricted aisle width, recovery from an authored bad pose, and leaving a boxed-in or changed curb. Prioritize a mirrored layout and a rig-specific recovery if they teach a distinct decision. Each accepted family needs three fresh scenarios, original scenery and vehicles, a repeatable clean finish, and evidence that players can transfer the lesson. [Shortlist and authoring checks](parallel-parking.md#how-to-choose-what-to-build-later)
