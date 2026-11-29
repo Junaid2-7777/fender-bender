@@ -128,7 +128,8 @@ function toggle(key: keyof Settings, label: string, on: boolean): string {
 }
 
 function slider(key: 'music' | 'effects' | 'ui', label: string, value: number): string {
-  return `<label class="setting-slider"><span>${label}</span><input type="range" min="0" max="100" value="${Math.round(value * 100)}" data-setting="${key}"><output>${Math.round(value * 100)}%</output></label>`
+  const percent = Math.round(value * 100)
+  return `<label class="setting-slider"><span>${label}</span><input type="range" min="0" max="100" value="${percent}" aria-valuetext="${percent}%" data-setting="${key}"><output aria-hidden="true">${percent}%</output></label>`
 }
 
 export function options(settings: Settings, available: boolean): string {

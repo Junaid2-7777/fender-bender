@@ -615,6 +615,8 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 .touch-input .family-row { min-height: 44px; }
 .touch-input .guide button { min-width: 44px; height: 44px; margin: -.42rem -.42rem -.16rem 0; }
 .touch-input #coach-button, .touch-input .contact .button { min-height: 44px; }
+.touch-input :is(.setting-row, .setting-toggle, .setting-slider, .setting-section .button, .binding-list .button) { min-height: 44px; }
+.touch-input input[type="range"] { min-height: 27px; }
 .objective-line { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; }
 #hud-step { color: var(--muted); font-size: .64rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #hud-step:empty { display: none; }
@@ -653,6 +655,9 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   .touch-input .drive-hud { min-height: 30px; gap: .32rem; padding: .22rem .3rem; font-size: .7rem; }
   .touch-input .drive-hud .transmission span { width: 17px; height: 21px; }
   .touch-input .drive-hud #speed { display: none; }
+}
+@media (max-width: 500px) and (max-height: 280px) {
+  .compact-drive .transmission span:not(.is-active) { display: none; }
 }
 .replay-timeline {
   display: grid;

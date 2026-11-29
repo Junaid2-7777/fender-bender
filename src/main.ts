@@ -575,7 +575,9 @@ function updateSetting(event: Event): void {
   else if (node instanceof HTMLInputElement && node.type === 'range') {
     patch = { [name]: node.valueAsNumber / 100 }
     const output = node.nextElementSibling
-    if (output) output.textContent = `${node.value}%`
+    const percent = `${node.value}%`
+    node.setAttribute('aria-valuetext', percent)
+    if (output) output.textContent = percent
   }
   storageAvailable = saveSettings(save, patch)
   applySettings()
