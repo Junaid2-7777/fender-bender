@@ -185,12 +185,27 @@ export function bindings(settings: Settings, waiting?: Action, message = ''): st
   `
 }
 
+const touchSymbols = {
+  left: '<path d="m15 5-7 7 7 7"/>',
+  right: '<path d="m9 5 7 7-7 7"/>',
+  forward: '<path fill="currentColor" stroke="none" d="M12 2.5 21 12h-5.8v8.5H8.8V12H3z"/>',
+  reverse: '<path d="M12 3.5v16m-6-6 6 6 6-6"/>',
+  brake: '<path d="M5 5a11 11 0 0 0 0 14m14-14a11 11 0 0 1 0 14"/><rect x="7.6" y="7.6" width="8.8" height="8.8" rx="1" fill="currentColor" stroke="none"/>',
+  precision: '<path d="M3 14.5c.2-4.3 2.8-7.3 7.1-7.3 4.2 0 7 3.1 7.4 7.3z" fill="currentColor" stroke="none"/><path d="m2.2 13.8 1.8 1.6h12.7l2.5-2.5M7 15.8l-.8 2.1m7.5-2.1.9 2.1"/><circle cx="20" cy="11.8" r="2.4" fill="currentColor" stroke="none"/>',
+}
+
+function touchIcon(action: keyof typeof touchSymbols): string {
+  return `<svg class="drive-icon drive-icon--${action}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"
+    fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round">${touchSymbols[action]}</svg>`
+}
+
 export function drivingControls(settings: Settings, touch: boolean): string {
-  if (touch) return `<dl class="driving-controls">
-    <div><dt>Steer</dt><dd>Hold either arrow</dd></div>
-    <div><dt>Move</dt><dd>Hold D or R</dd></div>
-    <div><dt>Brake</dt><dd>Hold Stop</dd></div>
-    <div><dt>Crawl</dt><dd>Tap Slow</dd></div>
+  if (touch) return `<dl class="driving-controls driving-controls--touch">
+    <div><dt>Steer</dt><dd>${touchIcon('left')}${touchIcon('right')}<span class="screen-only">Hold the left or right chevron</span></dd></div>
+    <div><dt>Accelerate</dt><dd>${touchIcon('forward')}<span class="screen-only">Hold the up arrow</span></dd></div>
+    <div><dt>Brake</dt><dd>${touchIcon('brake')}<span class="screen-only">Hold the brake square</span></dd></div>
+    <div><dt>Reverse</dt><dd>${touchIcon('reverse')}<span class="screen-only">Hold the down arrow</span></dd></div>
+    <div><dt>Tap to crawl</dt><dd>${touchIcon('precision')}<span class="screen-only">Tap the turtle to toggle precision speed</span></dd></div>
   </dl>`
   const key = (action: Action) => `<kbd>${safe(displayKey(settings.keys[action]))}</kbd>`
   return `<dl class="driving-controls">
@@ -239,16 +254,16 @@ export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
         <span id="precision-status" class="precision-status" hidden>Precision</span><span id="brake-status" class="brake-status" hidden>Braking</span>
       </div>
       <div class="key-help" aria-hidden="true"><span>${key('left')} ${key('right')} Steer</span><span>${key('forward')} ${key('reverse')} Drive</span><span>${key('brake')} Brake</span><span>${key('precision')} Slow</span></div>
-      <div class="touch-controls" aria-label="Touch driving">
+      <div class="touch-controls" role="group" aria-label="Touch driving">
         <div class="touch-steering">
-          <button type="button" data-hold="left" aria-label="Steer left">←</button>
-          <button type="button" data-hold="right" aria-label="Steer right">→</button>
+          <button type="button" data-hold="left" aria-label="Steer left">${touchIcon('left')}</button>
+          <button type="button" data-hold="right" aria-label="Steer right">${touchIcon('right')}</button>
+          <button type="button" data-action="precision" aria-pressed="false" aria-label="Toggle precision speed">${touchIcon('precision')}</button>
         </div>
         <div class="touch-motion">
-          <button type="button" data-action="precision" aria-pressed="false" aria-label="Toggle precision speed">Slow</button>
-          <button type="button" data-hold="reverse" aria-label="Hold to reverse">R</button>
-          <button type="button" data-hold="brake" aria-label="Hold to brake">Stop</button>
-          <button type="button" data-hold="forward" aria-label="Hold to drive forward">D</button>
+          <button type="button" data-hold="reverse" aria-label="Hold to reverse">${touchIcon('reverse')}</button>
+          <button type="button" data-hold="brake" aria-label="Hold to brake">${touchIcon('brake')}</button>
+          <button type="button" data-hold="forward" aria-label="Hold to accelerate">${touchIcon('forward')}</button>
         </div>
       </div>
     </main>

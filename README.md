@@ -38,7 +38,7 @@ flowchart TD
 
 - **Menus.** Move with the arrow keys, select with **Enter**, and go back with **Esc**. In the garage, **←/→** changes vehicle class and **↑/↓** moves through maneuvers. **Tab** also reaches buttons and settings.
 - **Driving.** Use **←/→** or **A/D** to steer and **↑/↓** or **W/S** to drive or reverse. **Space** brakes, **Shift** holds precision speed, **Esc** pauses, and **H** requests an On Demand hint. You can change driving keys in Options.
-- **Touch.** Turn your device sideways. Hold a steering arrow and either **D** or **R**, hold **Stop** to brake, and tap **Slow** to toggle precision speed. The pads can swap sides in Options. Rotating during a job pauses the run.
+- **Touch.** Turn your device sideways. Hold a steering chevron with one thumb and a pedal with the other. **↑** accelerates, **↓** reverses, and the **brake** symbol stops the vehicle. Tap the **turtle** for precision speed. Swap the pads in Options. Rotating during a job pauses the run.
 - **Cameras and replay.** While stopped, use **Overview** to read the whole lot. Contact replay shows the approach and the point of impact. Find it in Pause during Guided or on the outcome screen after a collision.
 
 ## How the code fits together

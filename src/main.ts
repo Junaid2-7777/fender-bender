@@ -166,9 +166,11 @@ function afterOptions(): void {
 
 function showControls(): void {
   const isTouch = touch.matches || navigator.maxTouchPoints > 0
+  const instructions = isTouch
+    ? 'Hold a steering arrow and a pedal together to turn. Lift off to slow down, or hold the brake to stop.'
+    : 'Steer while moving forward or back. Release the movement control to slow down.'
   dialogContent('controls', panel('', 'Driving controls',
-    '<p>Steer while moving forward or back. Release the movement control to slow down.</p>'
-      + drivingControls(save.settings, isTouch),
+    `<p>${instructions}</p>` + drivingControls(save.settings, isTouch),
     button('close', 'Back to pause', { primary: true })))
 }
 

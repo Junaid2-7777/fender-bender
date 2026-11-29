@@ -75,6 +75,7 @@ export class GameSession {
   readonly simulation: DrivingSimulation
   readonly controls = new Controls()
   private touchPads = new Map<number, { pad: HTMLElement; origin: HTMLElement }>()
+  private auxiliaryTouches = new Map<number, HTMLButtonElement>()
   state: SessionState = 'brief'
   viewport: ViewportIssue = ''
   touched = false
@@ -302,7 +303,9 @@ export class GameSession {
   }
 
   togglePrecision(): void {
-    if (this.state === 'driving') this.controls.precisionToggle = !this.controls.precisionToggle
+    if (this.state !== 'driving') return
+    this.controls.precisionToggle = !this.controls.precisionToggle
+    this.requestFrame()
   }
 
   playReplay(): void {
@@ -386,6 +389,31 @@ export class GameSession {
     window.addEventListener('pointerup', endTouch, { signal })
     window.addEventListener('pointercancel', endTouch, { signal })
     this.host.addEventListener('lostpointercapture', endTouch, { signal })
+    // A second finger can tap Pause or the turtle while a pedal is held.
+    // Browsers may omit the native click for that finger.
+    this.host.addEventListener('touchstart', event => {
+      if (!this.touchPads.size || this.state !== 'driving' || this.viewport) return
+      for (const touch of event.changedTouches) {
+        const button = (touch.target as Element).closest<HTMLButtonElement>('button[data-action]:enabled')
+        if (button) {
+          this.auxiliaryTouches.set(touch.identifier, button)
+          event.preventDefault()
+        }
+      }
+    }, { signal, passive: false })
+    this.host.addEventListener('touchend', event => {
+      for (const touch of event.changedTouches) {
+        const button = this.auxiliaryTouches.get(touch.identifier)
+        if (!button) continue
+        this.auxiliaryTouches.delete(touch.identifier)
+        event.preventDefault()
+        const releasedOver = document.elementFromPoint(touch.clientX, touch.clientY)
+        if (releasedOver && button.contains(releasedOver)) button.click()
+      }
+    }, { signal, passive: false })
+    this.host.addEventListener('touchcancel', event => {
+      for (const touch of event.changedTouches) this.auxiliaryTouches.delete(touch.identifier)
+    }, { signal })
     this.host.addEventListener('pointerdown', event => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-hold]')
       if (!button || this.state !== 'driving' || this.viewport) return
@@ -489,6 +517,7 @@ export class GameSession {
   private neutral(): void {
     this.controls.clear()
     this.touchPads.clear()
+    this.auxiliaryTouches.clear()
     this.simulation.halt()
     this.lastDriveInput = {}
     this.accumulator = 0
