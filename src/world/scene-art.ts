@@ -84,14 +84,153 @@ export function inZone(zone: Rectangle): Group {
   return group
 }
 
-function groundGrain(color: string, seed: number, wet: boolean): CanvasTexture {
+type GroundFinish = 'asphalt' | 'concrete' | 'rain' | 'wash' | 'waterfront'
+
+function groundFinish(place: string): GroundFinish {
+  if (/\brain\b/i.test(place)) return 'rain'
+  if (/\bwash lane\b/i.test(place)) return 'wash'
+  if (/\bgarage\b|^parking deck\b|^level b2$|^driver training pad$/i.test(place)) return 'concrete'
+  return /canal|marina/i.test(place) ? 'waterfront' : 'asphalt'
+}
+
+function gutterRows(length: number, side: number): number[] {
+  return side < 0 ? [-length * 0.24, length * 0.30] : [-length * 0.32, length * 0.14]
+}
+
+function stageLocal(zone: Rectangle, bounds: Rectangle): Rectangle {
+  const yaw = bounds.yaw ?? 0
+  const dx = zone.x - bounds.x
+  const dz = zone.z - bounds.z
+  return {
+    ...zone,
+    x: dx * Math.cos(yaw) - dz * Math.sin(yaw),
+    z: dx * Math.sin(yaw) + dz * Math.cos(yaw),
+    yaw: (zone.yaw ?? 0) - yaw,
+  }
+}
+
+function keepPaintClear(context: CanvasRenderingContext2D, scenario: Scenario, margin: number): void {
+  const { bounds } = scenario
+  const protectedZones = scenario.phases.flatMap((phase) => phase.goals.flatMap((goal) => goal.kind === 'park'
+    ? [goal.zone, ...(goal.trailerZone ? [goal.trailerZone] : []), ...(goal.keepClear ?? [])]
+    : [goal.zone]))
+  // Clip each mark independently so overlapping parking and entry areas stay clear.
+  for (const mark of protectedZones) {
+    const zone = stageLocal(mark, bounds)
+    const yaw = zone.yaw ?? 0
+    context.beginPath()
+    context.rect(-bounds.width, -bounds.length, bounds.width * 2, bounds.length * 2)
+    context.save()
+    context.translate(zone.x, zone.z)
+    context.rotate(-yaw)
+    context.rect(-zone.width / 2 - margin, -zone.length / 2 - margin, zone.width + 2 * margin, zone.length + 2 * margin)
+    context.restore()
+    context.clip('evenodd')
+  }
+}
+
+function paintControlJoints(context: CanvasRenderingContext2D, scenario: Scenario, random: () => number): void {
+  const { width, length } = scenario.bounds
+  const panelWidth = 4.6
+  const panelLength = 5.1
+  const firstX = -width / 2 + (width % panelWidth) / 2 - panelWidth
+  const firstZ = -length / 2 + (length % panelLength) / 2 - panelLength
+  const joints = new Path2D()
+  for (let x = firstX; x < width / 2; x += panelWidth) {
+    for (let z = firstZ; z < length / 2; z += panelLength) {
+      context.fillStyle = random() < 0.5 ? '#bbc1b009' : '#31454c0a'
+      context.fillRect(x, z, panelWidth, panelLength)
+    }
+    joints.moveTo(x, -length / 2)
+    joints.lineTo(x, length / 2)
+  }
+  for (let z = firstZ; z < length / 2; z += panelLength) {
+    joints.moveTo(-width / 2, z)
+    joints.lineTo(width / 2, z)
+  }
+  context.save()
+  keepPaintClear(context, scenario, 0.40)
+  context.lineWidth = 0.088
+  context.strokeStyle = '#a4ac9a35'
+  context.stroke(joints)
+  context.lineWidth = 0.045
+  context.strokeStyle = '#172a337d'
+  context.stroke(joints)
+  context.restore()
+}
+
+function paintPuddle(context: CanvasRenderingContext2D, x: number, z: number, width: number, length: number, yaw: number, opacity: number): void {
+  context.save()
+  context.translate(x, z)
+  context.rotate(-yaw)
+  context.scale(width, length)
+  context.globalAlpha = opacity
+  const damp = context.createRadialGradient(0, 0, 0.12, 0, 0, 0.69)
+  damp.addColorStop(0, '#142c3888')
+  damp.addColorStop(1, '#142c3800')
+  context.fillStyle = damp
+  context.fillRect(-0.69, -0.69, 1.38, 1.38)
+  const sheen = context.createLinearGradient(-0.50, 0.10, 0.46, -0.11)
+  sheen.addColorStop(0, '#172d37b8')
+  sheen.addColorStop(0.26, '#587788d4')
+  sheen.addColorStop(0.57, '#6c8793c3')
+  sheen.addColorStop(1, '#365260a8')
+  context.fillStyle = sheen
+  context.beginPath()
+  context.moveTo(-0.10, -0.49)
+  context.bezierCurveTo(0.30, -0.51, 0.50, -0.35, 0.42, -0.11)
+  context.bezierCurveTo(0.38, 0.06, 0.54, 0.16, 0.19, 0.27)
+  context.bezierCurveTo(0.04, 0.31, 0.21, 0.45, -0.17, 0.49)
+  context.bezierCurveTo(-0.40, 0.48, -0.38, 0.31, -0.33, 0.16)
+  context.bezierCurveTo(-0.27, -0.03, -0.62, -0.12, -0.43, -0.27)
+  context.bezierCurveTo(-0.30, -0.35, -0.42, -0.43, -0.10, -0.49)
+  context.fill()
+  context.restore()
+}
+
+function paintRunoff(context: CanvasRenderingContext2D, scenario: Scenario, finish: 'rain' | 'wash', random: () => number): void {
+  const { bounds } = scenario
+  context.save()
+  keepPaintClear(context, scenario, 0.48)
+  for (const side of [-1, 1]) {
+    for (const row of gutterRows(bounds.length, side)) {
+      paintPuddle(context, side * (bounds.width / 2 - 0.86), row + (random() - 0.5),
+        side * (1.06 + random() * 0.43), 2.75 + random() * 2.10, (random() - 0.5) * 0.16, 0.78)
+    }
+  }
+  const gutter = scenario.obstacles.filter((obstacle) => finish === 'rain'
+    ? obstacle.style === 'curb' && obstacle.length > 6
+    : obstacle.style === 'barrier' || obstacle.style === 'wall')
+  for (const edge of gutter) {
+    const { x, z, width, length, yaw = 0 } = stageLocal(edge, bounds)
+    const along = yaw + (width > length ? Math.PI / 2 : 0)
+    const cross = Math.min(width, length) / 2 + (finish === 'rain' ? 0.39 : 0.63)
+    const span = Math.max(width, length)
+    const side = Math.sign(z * Math.sin(along) - x * Math.cos(along)) || 1
+    const positions = finish === 'rain' ? [-0.31, -0.17, 0.16, 0.35] : [-0.34, 0.15]
+    for (const [index, position] of positions.entries()) {
+      const offset = span * position + (random() - 0.5) * 1.1
+      const puddleWidth = (finish === 'rain' ? 0.66 : 0.84) + random() * 0.52
+      paintPuddle(context, x + Math.sin(along) * offset + Math.cos(along) * cross * side,
+        z + Math.cos(along) * offset - Math.sin(along) * cross * side,
+        puddleWidth * (index % 2 ? -1 : 1), 1.30 + random() * 2.70,
+        along + (random() - 0.5) * 0.26, 0.56 + random() * 0.26)
+    }
+  }
+  context.restore()
+}
+
+function groundGrain(color: string, scenario: Scenario, width: number, length: number, finish: GroundFinish): CanvasTexture {
   const canvas = document.createElement('canvas')
   const size = 512
   canvas.width = canvas.height = size
   const context = canvas.getContext('2d')!
-  context.fillStyle = color
+  const base = new Color(color)
+  if (finish === 'concrete') base.lerp(new Color('#898d86'), 0.21)
+  if (finish === 'rain') base.lerp(new Color('#506373'), 0.14)
+  context.fillStyle = finish === 'concrete' || finish === 'rain' ? base.getStyle() : color
   context.fillRect(0, 0, size, size)
-  const random = seededRandom(seed)
+  const random = seededRandom(scenario.seed)
   for (let index = 0; index < 34; index++) {
     const x = random() * size
     const y = random() * size
@@ -103,10 +242,10 @@ function groundGrain(color: string, seed: number, wet: boolean): CanvasTexture {
     context.fillRect(x - radius, y - radius, radius * 2, radius * 2)
   }
   for (let index = 0; index < 13200; index++) {
-    context.fillStyle = random() < 0.51 ? '#15242c28' : '#d9d2ae12'
+    context.fillStyle = random() < 0.51 ? (finish === 'concrete' ? '#15242c1b' : '#15242c28') : '#d9d2ae12'
     context.fillRect(random() * size, random() * size, 0.35 + random() * 1.25, 0.4 + random() * 1.2)
   }
-  if (wet) {
+  if (finish === 'waterfront') {
     for (const [x, y] of [[size * 0.12, size * 0.38], [size * 0.78, size * 0.66], [size * 0.92, size * 0.24]]) {
       const puddle = context.createRadialGradient(x, y, 0, x, y, 84)
       puddle.addColorStop(0, '#b9d4dc31')
@@ -116,6 +255,9 @@ function groundGrain(color: string, seed: number, wet: boolean): CanvasTexture {
       context.fillRect(x - 84, y - 84, 168, 168)
     }
   }
+  context.setTransform(size / width, 0, 0, size / length, size / 2, size / 2)
+  if (finish === 'rain' || finish === 'wash') paintRunoff(context, scenario, finish, random)
+  if (finish === 'concrete') paintControlJoints(context, scenario, random)
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   return map
@@ -193,10 +335,11 @@ export class SceneArt {
   }
 
   private styleGround(parent: Group, width: number, length: number): void {
-    const wet = /rain|wash|canal|marina/i.test(this.scenario.place)
-    const map = groundGrain(this.palette.ground, this.scenario.seed, wet)
+    const finish = groundFinish(this.scenario.place)
+    const map = groundGrain(this.palette.ground, this.scenario, width, length, finish)
     this.owned.add(map)
-    const pavement = new MeshStandardMaterial({ map, roughness: wet ? 0.72 : 0.94 })
+    const roughness = finish === 'concrete' ? 0.87 : finish === 'asphalt' ? 0.94 : 0.72
+    const pavement = new MeshStandardMaterial({ map, roughness })
     this.materials.set('pavement', pavement)
     const ground = new Mesh(new PlaneGeometry(width, length), pavement)
     ground.rotation.x = -Math.PI / 2
@@ -356,8 +499,7 @@ export class SceneArt {
     const utility = theme === 'industry' || theme === 'garage'
     for (const side of [-1, 1]) {
       const x = side * (width / 2 + 1.27)
-      const positions = side < 0 ? [-length * 0.24, length * 0.30] : [-length * 0.32, length * 0.14]
-      for (const [index, z] of positions.entries()) {
+      for (const [index, z] of gutterRows(length, side).entries()) {
         const drainX = side * (width / 2 - 0.27)
         for (let rib = 0; rib < 5; rib++) {
           const drain = this.ground(parent, drainX, 0.014, z - 0.15 + rib * 0.075, 0.25, 0.024, seam)
