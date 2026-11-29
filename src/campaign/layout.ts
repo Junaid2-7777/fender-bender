@@ -104,11 +104,11 @@ export function entry(label: string, zone: Rectangle, facing: EntryGoal['facing'
   return { kind: 'entry', label, zone, facing }
 }
 
-export function cue(text: string, focus?: Rectangle, step?: number, near?: Rectangle): Cue {
-  return { text, focus, step, near }
+export function cue(text: string, focus: Rectangle, options: Omit<Cue, 'text' | 'focus'> = {}): Cue {
+  return { text, focus, ...options }
 }
 
-export function phase(label: string, goals: Goal[], cues: Cue[], hints: Cue[] = cues): ScenarioPhase {
+export function phase(label: string, goals: Goal[], cues: Cue[], hints: Cue[]): ScenarioPhase {
   return { label, goals, cues, hints }
 }
 
@@ -150,6 +150,7 @@ export function assemble(meta: ScenarioMeta, art: Site, layout: Layout): Scenari
     ...prompt,
     focus: prompt.focus && rectangle(prompt.focus),
     near: prompt.near && rectangle(prompt.near),
+    heading: prompt.heading && { ...prompt.heading, yaw: yaw(prompt.heading.yaw) },
   })
   const goal = (objective: Goal): Goal => {
     const zone = rectangle(objective.zone)

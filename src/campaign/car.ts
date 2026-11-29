@@ -48,16 +48,27 @@ function perpendicular(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'tight'
   const obstacles = [neighbor(art, 0, 2.84 + (tight ? 0 : 0.42), 5.2 - i * 0.33, i === 2 ? -0.08 : 0),
     tight ? pillar : neighbor(art, 1, -3.24 + i * 0.12, 5.22 + i * 0.35), stop,
     neighbor(art, 2, i === 1 ? -3 : 6.2, i === 1 ? -8.3 : 5.9, reverse && i === 1 ? right : 0)]
-  const instructions = reverse
-    ? [cue('Pull past the mouth. Set up with the rear axle beside the opening.', focus, 0, box(5, -4, 10, 5.5)),
-      cue('Back toward the bay. Watch the rear corner at the stripe and the nose as it swings across the aisle.', bay, 0, box(2.5, -1.5, 5, 5)),
-      cue('When both sides run parallel to the bay lines, straighten the wheels and stop inside.', bay, 0, box(0, 4.8, 3.6, 5.2))]
-    : [cue(tight ? 'Square up before the upright. Compare both front corners with the opening.' : 'Steer into line from the aisle. Compare both sides of the car with the bay lines.', focus, 0, box(0, -5.5, 7, 6)),
-      cue('Once the body is centered and parallel to the stripes, straighten the wheels.', bay, 0, box(0, 0, 5, 4.5)),
-      cue('Creep forward and stop with the whole car inside.', bay, 0, box(0, 4.5, 4, 5.5))]
+  const mouth = box(0, bay.z - bay.length / 2, bay.width, 0.6)
+  const aisle = box(0, -0.15, 6.1, 6.1)
+  const yaw = reverse ? halfTurn : 0
+  const alignment = { yaw, tolerance: 0.15 }
+  const guidance = reverse
+    ? [cue('From past the opening, steer the back of the car between the two bay lines.', mouth, { preview: 'reverse' }),
+      cue('As the rear turns in, watch the front corner that swings into the aisle.', aisle, { near: box(1.6, 0.2, 7.4, 8.4), preview: 'reverse' }),
+      cue('The car is in line. Straighten the wheels and back until both bumpers fit.', bay, { near: box(0, 4.0, 5.1, 8.2), heading: alignment, preview: 'reverse' })]
+    : [cue(tight ? 'Line up in the aisle before you reach the column base.' : 'Aim between the two bay lines. Leave room to straighten before you reach them.', focus, { preview: 'forward' }),
+      cue(tight ? 'Still at an angle? Back into the aisle and line up before the column.' : 'Use the aisle to turn the car until its sides match the bay lines.', mouth, { near: aisle, heading: { ...alignment, aligned: false }, preview: 'off' }),
+      cue('If both sides fit between the lines, straighten the wheels and roll in.', mouth, { near: aisle, heading: alignment, preview: 'forward' }),
+      cue('Stop between the lines once the rear bumper is inside. Leave room before the curb.', bay, { near: bay, preview: 'off' }),
+      cue('The car is still angled. Use the aisle to straighten and try again.', mouth, { recovery: 'heading', preview: 'off' })]
+  const hints = reverse
+    ? [cue('The car’s nose swings toward the far side of the aisle as you turn in reverse.', aisle, { preview: 'reverse', followUp: 'If the front corner is running out of room, pull forward into the aisle and try a straighter setup.' }),
+      cue('Compare both sides of the car with the bay lines before backing farther.', bay, { near: bay, preview: 'reverse' })]
+    : [cue(tight ? 'The base of the column is the tight edge. Check the front corner nearest it.' : 'The bay stripes show your angle as well as your position. Compare both sides of the car.', tight ? pillar : mouth, { preview: 'forward', followUp: 'If one side closes up toward the front, use the aisle to line up before driving in.' }),
+      cue('Check the rear bumper against the bay opening before you stop.', mouth, { near: bay, preview: 'off' })]
   return {
     spawn: start, bounds: box(0, 0, 21 + i, 23 + i), obstacles,
-    phases: [phase('Park in the marked bay', [park(reverse ? 'Park nose toward the aisle' : 'Park nose-in', bay, reverse ? halfTurn : 0)], instructions)],
+    phases: [phase('Park in the marked bay', [park(reverse ? 'Park with the nose facing the aisle' : 'Park nose-in', bay, yaw)], guidance, hints)],
     view: { center: { x: 0, z: 0.5 }, size: 17.5 + i },
   }
 }
@@ -75,23 +86,34 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
   behind.z = -length / 2 - behind.length / 2 - (depart ? 0.16 : 0.32)
   const exit = box(0.2, 9.4 + i * 0.5, 5.6, 0.27)
   const goals = depart ? [gate('Leave nose-first', exit)] : [entry(reverse ? 'Enter rear-first' : 'Enter nose-first', mouth, reverse ? 'reverse' : 'forward'), park('Park parallel to the curb', bay)]
-  const instructions = depart
-    ? [cue('Back slowly to make room at the front. Stop before the rear bumper reaches the parked car.', box(4.8, -2.7, 3.2, 3.3)),
-      cue('Swing into the lane only once the nose can clear the leading bumper.', box(3.7, length / 2 + 0.5, 2.6, 2.4), 0, box(4.7, -0.8, 3.6, 3.5)),
-      cue('Check the rear corner has cleared the parked row. Straighten toward the exit.', exit, 0, box(0.8, 1.5, 3.8, 6))]
+  const reverseRoom = box(4.7, -0.8, 3.6, 3.5)
+  const lane = box(0.8, 6.0, 4.8, 16)
+  const setup = box(1.9, length / 2 + 2.3, 3.0, 5.5)
+  const guidance = depart
+    ? [cue('Back straight to make room at the front. Keep a gap behind your rear bumper.', behind, { preview: 'reverse' }),
+      cue('Stop backing. Turn away from the curb and pull forward past the car ahead.', lead, { near: reverseRoom, preview: 'forward' }),
+      cue('Keep moving into the lane until the rear clears the car ahead.', lead, { near: box(4.4, 2.8, 4.9, 10), heading: { yaw: 0, tolerance: 0.15, aligned: false }, preview: 'forward' }),
+      cue('Check that your rear corner clears the parked car, then straighten toward the exit.', exit, { near: lane, preview: 'forward' })]
     : reverse
-      ? [cue('Set up alongside the lead car. Leave room between the two sides.', box(1.9, length / 2 + 2.3, 3.0, 5.5), 0),
-        cue('Reverse toward the curb and watch the rear corner as it crosses the dashed mouth.', mouth, 0, box(3.1, 2, 5, 8)),
-        cue('Once the nose can sweep past the lead bumper, steer the other way and settle inside the box.', bay, 1)]
-      : [cue('Pass the rear parked vehicle, then steer the nose in through the open stretch.', mouth, 0),
-        cue('Check how much room remains ahead. Straighten early enough to bring the tail toward the curb.', bay, 1),
-        cue('Stop with both sides inside the marked parking region.', bay, 1, box(4.4, 1.1, 3.6, 4))]
+      ? [cue('Start beside the car ahead of the gap. Back with the rear corner turning toward the curb.', setup, { step: 0, preview: 'reverse' }),
+        cue('When your front bumper clears the car ahead, steer the other way to bring the nose in.', lead, { step: 0, near: box(3.1, 2, 5, 8), preview: 'reverse' }),
+        cue('Use the curb to check your angle. Stop with the whole car inside the box.', bay, { step: 1, preview: 'off' })]
+      : [cue('Pass the car behind the gap. Turn the nose through the dashed opening toward the curb.', mouth, { step: 0, preview: 'forward' }),
+        cue('Before the nose reaches the car ahead, steer away from the curb so the rear can come in.', lead, { step: 0, near: box(3.2, -0.8, 4.2, 6.6), preview: 'forward' }),
+        cue('Straighten beside the curb. Stop once both bumpers fit inside the box.', bay, { step: 1, preview: 'off' })]
+  const hints = depart
+    ? [cue('If the front gap is smaller, back up to give the nose room to turn.', behind, { preview: 'reverse' }),
+      cue('The near corner of the car ahead is the one your nose has to clear.', lead, { near: box(4.3, 2.0, 5.2, 7), heading: { yaw: 0, tolerance: 0.15, aligned: false }, preview: 'forward', followUp: 'Pull into the lane. Wait for your rear corner to clear before turning back.' }),
+      cue('If the rear bumper has passed the parked row, stay in the lane toward the exit.', exit, { near: lane, heading: { yaw: 0, tolerance: 0.60 }, preview: 'forward' })]
+    : [cue(reverse ? 'The car ahead is your starting reference. Its back bumper is the corner your nose has to clear.' : 'Use the open length behind the car ahead. The rear needs room to follow the nose into the gap.', reverse ? lead : mouth, { step: 0, preview: reverse ? 'reverse' : 'forward', followUp: reverse ? 'Check that the nose has room to swing before you steer the other way.' : 'Try a shallower turn if the nose reaches the curb while the rear is still in the lane.' }),
+      cue('Check both sides against the curb. You can make a small correction before stopping.', bay, { step: 1, preview: 'off' }),
+      cue(reverse ? 'Move fully back into the lane, then try the opening rear-first.' : 'Move fully back into the lane, then try the opening nose-first.', mouth, { recovery: 'wrong-entry', preview: 'off' })]
   return {
     spawn: depart ? pose(4.93, length / 2 - 2.48) : reverse ? pose(1.91 - i * 0.23, length / 2 + 2.45 + i * 0.1) : pose(1.84 - i * 0.15, -length / 2 - 3.9 - i * 0.2),
     bounds: box(0, 0, 17.8 + i * 0.6, 37 + i * 2),
     obstacles: [lead, behind, prop('Raised curb', 'curb', box(6.67, 0, 0.48, 34 + i * 2), art.accent, 0.27),
       neighbor(art, 2, depart && i === 2 ? -2.15 : -5.4 - i * 0.8, i === 2 ? 1.8 : -5.4 + i * 3, i === 0 ? halfTurn : -0.06)],
-    phases: [phase(depart ? 'Clear the departure lane' : 'Use the marked entry and park', goals, instructions)],
+    phases: [phase(depart ? 'Leave the parallel space' : 'Enter the space and park', goals, guidance, hints)],
     view: { center: { x: 1.5, z: 0 }, size: 19 + i * 0.5 },
   }
 }
@@ -110,10 +132,12 @@ function angled(art: Site, i: Variant): Layout {
     spawn: pose(-7.6 - i * 0.4, -3.0 - i * 0.55, right - i * 0.1), bounds: box(0, 1.2, 24, 24),
     obstacles: [neighbor(art, 0, ...a, yaw), neighbor(art, 1, ...b, yaw), neighbor(art, 2, 7.8 - i * 0.7, 4.5 + i, yaw)],
     scenery: [{ ...prop('Aisle datum', 'island', box(0, -7.9, 16, 0.5), art.accent), solid: false }],
-    phases: [phase('Park along the diagonal', [park('Park along the diagonal', bay)], [
-      cue('Approach along the aisle. Turn toward the opening when the leading corner has room.', setup),
-      cue('Watch the inside rear corner at the mouth. Match the painted diagonal before straightening the wheels.', bay, 0, box(0, 0.8, 8, 5.5)),
-      cue('Stop after the rear bumper has cleared the mouth.', bay, 0, bay),
+    phases: [phase('Park in the angled bay', [park('Park nose-in along the bay lines', bay)], [
+      cue('Drive down the aisle until the nose has room to turn into the empty bay.', setup, { preview: 'forward' }),
+      cue('Turn into the opening. Watch the rear corner nearest the bay stripe.', bay, { near: box(0, 0.8, 8, 5.5), preview: 'forward' }),
+      cue('Match the diagonal lines, straighten the wheels, and stop after the rear bumper is inside.', bay, { near: bay, preview: 'off' }),
+    ], [
+      cue('The two bay lines give you the angle. Compare them with the sides of your car.', bay, { preview: 'forward', followUp: 'Check the rear corner nearest the opening before making the last part of the turn.' }),
     ])], view: { size: 18.5 },
   }
 }
@@ -130,9 +154,12 @@ function corner(art: Site, i: Variant): Layout {
       neighbor(art, 0, -8.8, -4.5 + i, 0), neighbor(art, 1, 15.6, 7.2 - i, right),
       neighbor(art, 2, 14.8, -5.75, right)],
     phases: [phase('Clear the bend', [gate('Cross the marked exit', exit)], [
-      cue('Use the outside of the approach before turning.', box(-6.8, -2.3, 3, 5.5), 0),
-      cue('Check the curb-side rear corner at the return. Keep the nose clear of the far wall.', apex, 0, box(-2.3, 0, 7.5, 8)),
-      cue('Straighten in the exit lane. Keep going until the rear bumper crosses the line.', exit, 0, box(7, 5.3, 8, 8)),
+      cue('Stay on the open side of the approach. Leave room for the rear to come around the wall.', box(-6.8, -2.3, 3, 5.5), { preview: 'forward' }),
+      cue('Round the wall. Watch the rear corner nearest it and the nose at the far edge.', apex, { near: box(-0.7, 1.6, 11, 13.8), preview: 'forward' }),
+      cue('Straighten in the exit lane. Keep going until the rear bumper crosses.', exit, { near: box(10.8, 5.4, 13, 10), preview: 'forward' }),
+    ], [
+      cue('The low stone wall is the inside edge. The rear corner can catch it even after the nose is past.', apex, { preview: 'forward', followUp: 'If the turn closes up, straighten and use the space on the outside before trying again.' }),
+      cue('Bring the car in line with the exit before crossing its stripe.', exit, { near: box(7, 5.3, 8, 8), preview: 'forward' }),
     ])], view: { center: { x: 1.5, z: 0 }, size: 23.5 },
   }
 }
@@ -148,10 +175,13 @@ function turnAround(art: Site, i: Variant): Layout {
       prop('Corner post', 'bollard', box(breadth / 2 + 0.25, 2.6 - i * 0.45, 0.7, 0.7), art.accent, 0.99),
       neighbor(art, 0, breadth / 2 + 1.15, -0.9 - i * 0.7, 0), neighbor(art, 1, -6.05, -6.6, 0),
       neighbor(art, 2, 5.5, 5.35, right)],
-    phases: [phase('Turn and return', [visit('Visit the turning area', pocket), gate('Return through the entry nose-first', exit)], [
-      cue('Drive fully into the marked turning area. Start the turn on the wide side.', pocket, 0),
-      cue('Stop before the nose reaches the wall. Reverse into the open diagonal beside you.', box(-0.5, 3.7, 7.2, 5), 1),
-      cue('When the nose faces back down the lane, straighten and clear the exit.', exit, 1, box(0, -3.4, 6.7, 6.6)),
+    phases: [phase('Turn around and drive out', [visit('Bring the whole car into the turning area', pocket), gate('Drive out nose-first', exit)], [
+      cue('Bring the whole car into the marked area. Leave space at the end wall.', pocket, { step: 0, preview: 'forward' }),
+      cue('Use the open side to back at an angle. Stop with room for the nose to turn toward the exit.', box(-0.5, 3.7, 7.2, 5), { step: 1, preview: 'reverse' }),
+      cue('The nose faces out. Straighten and drive the whole car across the exit line.', exit, { step: 1, heading: { yaw: halfTurn, tolerance: 0.42 }, preview: 'forward' }),
+    ], [
+      cue('The paved recess gives the rear more room. Get the whole car into the marked area first.', pocket, { step: 0, preview: 'forward' }),
+      cue('Look for space beside the rear corner before reversing. A short move can make room for the front to turn.', pocket, { step: 1, preview: 'reverse', followUp: 'Point the nose back toward the entrance before you cross the exit line.' }),
     ])], view: { size: 18.8 + i * 0.5 },
   }
 }
@@ -162,10 +192,13 @@ function returnTrip(art: Site, i: Variant): Layout {
   const blocker = i === 2 ? neighbor(art, 2, 1.7, 8.2, right, 'New service van') : neighbor(art, 2, -0.9, -8.4 - i * 0.35, right, 'New delivery van')
   const pocket = i === 2 ? box(1.3, -5.6, 5.5, 5.4) : box(3.9, -4.1, 6.45, 5.6)
   const arrival = base.phases[0]
-  const departure = phase('Later: use the open route', [gate('Clear the new exit', exit)], [
-    cue('The van is now in the old route. Check the open space alongside the exit.', blocker),
-    cue('Use the clear pocket to finish the adjustment before heading for the gate.', pocket),
-    cue('Bring the whole car across the new exit line.', exit, 0, exit),
+  const departure = phase('Leave through the side exit', [gate('Clear the new exit', exit)], [
+    cue('The delivery van blocks the old aisle. Pull toward the empty bay to make room to turn.', blocker, { preview: 'forward' }),
+    cue('Use the free space to turn the nose toward the exit.', pocket, { near: pocket, preview: 'forward' }),
+    cue('Straighten across the exit. Keep going until the rear bumper clears it.', exit, { heading: { yaw: exit.yaw ?? 0, tolerance: 0.36 }, preview: 'forward' }),
+  ], [
+    cue('The way out is beside the open turning space. The van marks the old route.', blocker, { preview: 'off', followUp: 'If you’re still parked, back toward the free space before turning toward the exit.' }),
+    cue('Keep the nose pointed toward the exit until the rear bumper is over the line.', exit, { heading: { yaw: exit.yaw ?? 0, tolerance: 0.42 }, preview: 'forward' }),
   ])
   departure.remove = i === 2 ? ['Rear parked vehicle', 'Across the lane'] : [i === 0 ? 'Lead parked vehicle' : 'Rear parked vehicle', 'Across the lane']
   departure.add = [blocker]

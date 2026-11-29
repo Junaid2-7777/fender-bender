@@ -48,6 +48,8 @@ function narrowGate(art: Site, i: Variant): Layout {
   const approachX = [1.1, -1.55, 1.85][i]
   const opening = box(0, -0.4, 3.65 - i * 0.3, 0.26)
   const destination = box(0.3 * i, 6.0 + i * 0.65, 3.65, 6.4)
+  const approach = box(0, -4.8, opening.width, 5)
+  const atPosts = box(0, -0.3, 6.2, 7.1)
   return {
     spawn: pose(approachX, -9.2 - 0.45 * i, -approachX * 0.13), bounds: box(0, 1.1, 22, 29),
     obstacles: [...gateWalls('Gate sides', 0, -0.4, opening.width, 11, art, i === 1 ? 'barrier' : 'wall'),
@@ -55,10 +57,13 @@ function narrowGate(art: Site, i: Variant): Layout {
       prop('Right post', 'bollard', box(opening.width / 2 + 0.36, -0.4, 0.72, 0.8), art.accent, 1.9),
       neighbor(art, 0, -4.4 - i * 0.4, -4.2 + i * 0.55), neighbor(art, 1, 4.55 - i * 0.35, -4.9 - i * 0.5),
       neighbor(art, 2, -5.7, 6.6 + i, right)],
-    phases: [phase('Clear the opening and park', [gate('Clear the opening', opening), park('Park in the destination bay', destination)], [
-      cue('Stop short of the posts and compare the gaps beside both mirrors.', opening, 0),
-      cue('Use the centerline in the approach to square up before entering.', box(0, -4.8, 3.5, 5), 0, box(0, -6, 8, 7)),
-      cue('Once the whole SUV is through, continue straight into the marked bay and stop.', destination, 1),
+    phases: [phase('Drive through the gate and park', [gate('Clear the gate between both posts', opening), park('Park inside the bay', destination)], [
+      cue('Aim between the two posts. Compare the room beside each mirror before you enter.', approach, { step: 0, preview: 'forward' }),
+      cue('Hold the wheels straight until the rear bumper is past both posts.', opening, { step: 0, near: atPosts, heading: { yaw: 0, tolerance: 0.21 }, preview: 'forward' }),
+      cue('Stop with the whole SUV inside the marked bay beyond the gate.', destination, { step: 1, preview: 'forward' }),
+    ], [
+      cue('The posts are the narrowest point. If one mirror is closer, back up and line up before trying again.', opening, { step: 0, preview: 'forward', followUp: 'Leave a similar gap on both sides, then hold the wheels straight through the opening.' }),
+      cue('Use both bay lines to check the angle. Stop once the rear bumper is inside.', destination, { step: 1, preview: 'off' }),
     ])], view: { size: 20.9 },
   }
 }
@@ -73,19 +78,27 @@ function perpendicular(art: Site, i: Variant, depart: boolean): Layout {
     prop('Wheel stop', 'curb', box(0, 9.08 + i * 0.07, 15, 0.39), art.accent, 0.18),
     neighbor(art, 2, depart ? -2.6 + i * 1.4 : -6.8, depart ? -8.9 - i * 0.37 : -8.85 - i, right)]
   if (!depart && i === 1) obstacles.push(prop('Retaining wall', 'wall', box(2.3, -10.25, 18.5, 0.7), art.accent, 1.1))
+  const mouth = box(0, bay.z - bay.length / 2, bay.width, 0.55)
+  const setup = box(4.2, -4.7, 7.6, 4.4)
   return {
     spawn: depart ? pose(0, bay.z) : pose(6.2 + i * 0.7, -4.8 - i * 0.6, right),
     bounds: box(1.7, -1.35, 32, 27), obstacles,
     phases: [depart
-      ? phase('Back out, then leave', [visit('Back fully into the aisle', pocket), gate('Clear the departure lane', exit)], [
-        cue('Back mostly straight until the entire nose clears the pillar base.', upright, 0),
-        cue('Check the space across the aisle before turning. The front corner sweeps toward the pillar side.', pocket, 0),
-        cue('Line up the nose with the exit and clear the stripe with the rear bumper.', exit, 1),
+      ? phase('Back out and drive away', [visit('Back fully into the marked aisle', pocket), gate('Drive through the exit nose-first', exit)], [
+        cue('Back straight until the front bumper is past the pillar base.', upright, { step: 0, preview: 'reverse' }),
+        cue('Turn in the aisle. Watch the front corner beside the pillar as it swings out.', pocket, { step: 1, preview: 'reverse' }),
+        cue('The nose faces the exit. Drive forward until the rear bumper crosses the stripe.', exit, { step: 1, heading: { yaw: right, tolerance: 0.35 }, preview: 'forward' }),
+      ], [
+        cue('The front corner beside the pillar can hit even when the rear is clear. Back straight a little farther before turning.', upright, { step: 0, preview: 'reverse' }),
+        cue('Check the parked vehicle across the aisle before reversing any farther. Use the open side to turn toward the exit.', pocket, { step: 1, preview: 'reverse', followUp: 'Cross the exit nose-first, with room for the rear bumper to follow.' }),
       ])
-      : phase('Reverse into the bay', [park('Park with the nose facing the aisle', bay, halfTurn)], [
-        cue('Set up beyond the opening, then reverse toward the near stripe.', box(4.2, -4.7, 7.6, 4.4), 0),
-        cue('Watch the rear corner at the bay edge and the outside front corner across the aisle.', bay, 0, box(2.4, -1.6, 7.3, 4.8)),
-        cue('Straighten when your sides follow the stripes. Stop with both bumpers inside.', bay, 0, bay),
+      : phase('Back into the bay', [park('Park with the nose facing the aisle', bay, halfTurn)], [
+        cue('From past the opening, back slowly and aim the rear between the bay stripes.', setup, { preview: 'reverse' }),
+        cue('Watch the rear corner at the stripe and the front corner across the aisle.', mouth, { near: box(1.2, 0.75, 9.1, 8.8), preview: 'reverse' }),
+        cue('The SUV is lined up. Back slowly until both bumpers fit inside.', bay, { near: box(0, 4.8, 5, 8.5), heading: { yaw: halfTurn, tolerance: 0.16 }, preview: 'reverse' }),
+      ], [
+        cue('Watch the retaining wall as the front corner swings out. Keep a gap there and at the bay stripe.', box(1.9, -6.7, 8.5, 3.7), { preview: 'reverse', followUp: 'If either gap is too small, pull forward and start the reverse turn from farther along the aisle.' }),
+        cue('Match the sides of the SUV to the stripes. Use the opening to check the front bumper.', mouth, { near: bay, preview: 'off' }),
       ])], view: { center: { x: 1.4, z: -0.5 }, size: 23.9 },
   }
 }
@@ -95,6 +108,7 @@ function offsetGates(art: Site, i: Variant, parkBeyond = false): Layout {
   const b = box(3.9 + i * 0.6, 9.5 - i * 0.35, 4.6 - i * 0.2, 0.26)
   const exit = box(b.x, 16.2 - i * 0.15, 6.4, 0.26)
   const destination = box(b.x, 17.2, 4.5, 6.75)
+  const middle = box(0, 2.4, 13.2, 10.5)
   const goals: Goal[] = [gate('Clear gate 1', a), gate('Clear gate 2', b)]
   if (parkBeyond) goals.push(park('Park in the courtyard bay', destination))
   else if (i !== 0) goals.push(gate('Clear the path-side exit', exit))
@@ -104,10 +118,14 @@ function offsetGates(art: Site, i: Variant, parkBeyond = false): Layout {
       ...gateWalls('Second opening', b.x, b.z, b.width, 14.5, art),
       neighbor(art, 0, -8.15 - i * 0.35, -10.25, -0.06), neighbor(art, 1, 10.7 + i * 0.2, 4.2 - i * 1.15),
       neighbor(art, 2, -9.85, 5.7 + i * 0.2, right)],
-    phases: [phase(parkBeyond ? 'Clear both gates and park' : 'Clear both openings in order', goals, [
-      cue('Line up with gate 1. Wait for the rear bumper to clear both barriers before steering across.', a, 0),
-      cue('Use the middle pocket to shift across. The outside front corner needs room at the second wall.', box(0, 2.4, 13.2, 10.5), 1),
-      cue(parkBeyond ? 'Use the marked bay beyond gate 2 and stop wholly inside.' : 'Straighten and cross the final line.', parkBeyond ? destination : exit, 2),
+    phases: [phase(parkBeyond ? 'Clear both gates and park' : 'Clear both gates in order', goals, [
+      cue('Cross gate 1 straight. Wait for the rear bumper to pass the barriers before turning.', a, { step: 0, preview: 'forward' }),
+      cue('Steer across the gap between the gates. Line up with gate 2 before reaching the second wall.', middle, { step: 1, preview: 'forward' }),
+      ...(goals.length === 3 ? [cue(parkBeyond ? 'Straighten and stop with the whole SUV inside the bay beyond gate 2.' : 'Drive the whole SUV across the exit stripe.', parkBeyond ? destination : exit, { step: 2, preview: 'forward' })] : []),
+    ], [
+      cue('The rear bumper must pass gate 1 before you start across the lane.', a, { step: 0, preview: 'forward' }),
+      cue('The room to change lanes is between the first barrier and the second wall. Use it before steering into gate 2.', middle, { step: 1, preview: 'forward', followUp: 'Get both sides between the gate ends before you cross.' }),
+      ...(goals.length === 3 ? [cue(parkBeyond ? 'Check both bay edges before stopping.' : 'Keep going until the rear bumper passes the last stripe.', parkBeyond ? destination : exit, { step: 2, preview: 'forward' })] : []),
     ])], view: { size: 27 + i },
   }
 }
@@ -123,10 +141,13 @@ function roofFork(art: Site, i: Variant): Layout {
       prop('Low-route shoulder', 'wall', box(-10.15, 0.2, 3.65, 0.63), art.accent, 1.1),
       prop('Bypass shoulder', 'planter', box(10.8 + i * 0.28, 0.8 - i * 0.35, 2.1, 6.2), art.accent, 0.87),
       neighbor(art, 0, -8.1, -5.8 - i * 0.2), neighbor(art, 1, 10.6, 8.2 - i * 0.32), neighbor(art, 2, -6.1, 12.3, right)],
-    phases: [phase('Read clearance and park', [gate('Use the signed clear bypass', high), park('Park beyond the fork', destination)], [
-      cue(`The SUV is 1.92 m tall. The covered lane is marked ${roof.model}. Take the open bypass.`, roof, 0),
-      cue('Turn toward the open side while there is setup room, then pass the island slowly.', high, 0, box(1.9, -5.5, 9.8, 5)),
-      cue('Rejoin the courtyard after the island and stop in the marked bay.', destination, 1),
+    phases: [phase('Take the lane with roof clearance', [gate('Clear the gate in the open lane', high), park('Park beyond the fork', destination)], [
+      cue(`Your SUV is 1.92 m tall. The sign says ${roof.model}. Use the open lane beside the island.`, roof, { step: 0, preview: 'off' }),
+      cue('Turn toward the open lane before reaching the island. Straighten through the gate.', high, { step: 0, near: box(6.5, -2.9, 10.4, 14.9), preview: 'forward' }),
+      cue('Once clear of the island, turn toward the marked bay and stop fully inside.', destination, { step: 1, preview: 'forward' }),
+    ], [
+      cue(`Compare the clearance sign with the SUV’s 1.92 m height. There’s open sky on the other side of the island.`, roof, { step: 0, preview: 'off', followUp: 'If you’re too close to the low lane to turn, back to the fork first.' }),
+      cue('The island is behind you. Use the open courtyard to line up for the bay.', destination, { step: 1, preview: 'forward' }),
     ])], view: { size: 24.6 },
   }
 }
@@ -143,10 +164,13 @@ function hairpin(art: Site, i: Variant): Layout {
       prop('Inner apex', 'curb', box(0.2 * i, 3.15 + i * 0.25, 3.7 + i * 0.15, 1.25), art.accent, 0.32),
       neighbor(art, 0, -10.1 + i * 0.18, -5.3 + i * 1.15), neighbor(art, 1, 11.5 - i * 0.3, -3.0 - i * 0.7),
       neighbor(art, 2, -12.4, 7.1, right)],
-    phases: [phase('Follow the switchback', [visit('Reach the bend', crest), gate('Cross the outbound line', exit)], [
-      cue('Keep the approach wide so the rear wheels have room at the inside edge.', box(-radius - 0.7, 0.4, 3.7, 6.6), 0),
-      cue('Watch the inner rear corner as the nose turns past the end of the terrace.', box(0, 3.25, 4.8, 3.6), 0, box(-4.1, 4.4, 7.4, 7.3)),
-      cue('Straighten for the return lane. Continue until the whole SUV crosses the threshold.', exit, 1),
+    phases: [phase('Follow the hairpin', [visit('Round the end of the terrace', crest), gate('Clear the exit in the return lane', exit)], [
+      cue('Stay wide on the approach. The rear wheels follow a tighter turn than the front.', box(-radius - 0.7, 0.4, 3.7, 6.6), { step: 0, preview: 'forward' }),
+      cue('Turn around the end of the terrace. Keep the inside rear corner clear of the curb.', box(0, 3.25, 4.8, 3.6), { step: 0, near: box(-4.1, 4.4, 7.4, 7.3), preview: 'forward' }),
+      cue('Finish the turn, straighten into the return lane, and clear the exit stripe.', exit, { step: 1, preview: 'forward' }),
+    ], [
+      cue('The curb at the end of the divider is the tight spot for the rear wheel. Start your turn where the lane opens up.', box(0, 3.25, 4.8, 3.6), { step: 0, preview: 'forward', followUp: 'If the rear approaches the curb too fast, straighten and use more of the outside lane.' }),
+      cue('Follow the side of the divider that leads back toward the exit.', exit, { step: 1, preview: 'forward' }),
     ])], view: { size: 24.8 },
   }
 }
@@ -167,10 +191,13 @@ function turnaround(art: Site, i: Variant, reverseApproach: boolean): Layout {
   return {
     spawn: reverseApproach ? pose(0.55 - i * 0.2, 9.35 - i * 0.15, -0.04 * i) : pose(-0.65 + i * 0.4, -11.6),
     bounds: box(0, reverseApproach ? -2.2 : -2.6, 25, reverseApproach ? 39 : 34), obstacles,
-    phases: [phase(reverseApproach ? 'Back to the pocket and turn' : 'Turn around and drive out', [visit('Reach the turning pocket', pocket), gate('Drive out front-first', exit)], [
-      cue(reverseApproach ? 'Back down the lane. Keep both rear corners inside the fences until the full SUV reaches the pocket.' : 'Move into the turning pocket and choose the wider side before you start turning.', pocket, 0),
-      cue('Check the space behind the rear corner. Use a short reverse move to open the next forward arc.', pocket, 1),
-      cue('Point the nose toward the gate and clear the entire SUV before stopping.', exit, 1, exit),
+    phases: [phase(reverseApproach ? 'Back to the turning pocket' : 'Turn around and drive out', [visit('Bring the whole SUV into the turning area', pocket), gate('Drive out nose-first', exit)], [
+      cue(reverseApproach ? 'Back between the fences. Wait for the whole SUV to reach the open area before turning.' : 'Drive fully into the marked area. Leave room for the nose to swing before the end wall.', pocket, { step: 0, preview: reverseApproach ? 'reverse' : 'forward' }),
+      cue('Back a little toward the open side. Stop when there’s room to turn the nose toward the gate.', pocket, { step: 1, preview: 'reverse' }),
+      cue('The nose is pointing out. Straighten and drive the whole SUV across the line.', exit, { step: 1, heading: { yaw: halfTurn, tolerance: 0.38 }, preview: 'forward' }),
+    ], [
+      cue(reverseApproach ? 'The open area behind the fences is wide enough to turn. Keep the rear corners clear until you reach it.' : 'The open side of the marked area gives the rear more room than the parked row.', pocket, { step: 0, preview: reverseApproach ? 'reverse' : 'forward' }),
+      cue('Look behind the rear corner before backing. Move only as far as you need for the next turn.', pocket, { step: 1, preview: 'reverse', followUp: 'When the nose faces the gate, straighten and drive out.' }),
     ])], view: { size: 23.5 + i, center: { x: 0, z: 0 } },
   }
 }
@@ -187,10 +214,13 @@ function access(art: Site, i: Variant): Layout {
     obstacles: [lead, behind, prop('Service curb', 'curb', box(7.02 + i * 0.18, 1.0, 0.58, 32), art.accent, 0.25),
       prop(i === 2 ? 'Book return plinth' : 'Access landing', i === 2 ? 'bollard' : 'island', landing, art.accent, 0.52),
       neighbor(art, 2, -5.4 - i * 0.4, -3.75 + i * 2, 0)],
-    phases: [phase('Protect the side-access strip', [park('Park and keep the access strip clear', bay, 0, [strip])], [
-      cue('Locate the hatched curbside strip before choosing where to enter.', strip, 0),
-      cue('Aim for the middle of the usable space. Check both body edges as you straighten.', center, 0, box(3.8, 0, 7.2, 12.5)),
-      cue('Stop parallel with the whole SUV inside the outline and the hatch marks clear.', strip, 0, bay),
+    phases: [phase('Leave room beside the SUV', [park('Park with the hatched strip clear', bay, 0, [strip])], [
+      cue('Aim for the unmarked part of the bay. Leave the hatched strip open beside the curb.', center, { preview: 'forward' }),
+      cue('Keep both corners on the curb side outside the hatch marks as you straighten.', strip, { near: box(3.8, 0, 7.2, 12.5), preview: 'off' }),
+      cue('Stop parallel with the SUV inside the outline and the hatched strip still clear.', strip, { near: bay, heading: { yaw: 0, tolerance: 0.13 }, preview: 'off' }),
+    ], [
+      cue('Use the space between the street-side line and the hatch marks. Leave the strip by the curb clear.', center, { preview: 'off', followUp: 'Check both corners on the curb side. If either is over the hatch marks, move away from the strip.' }),
+      cue('One side is over the hatch marks. Use the aisle to set up farther from the strip.', strip, { recovery: 'keep-clear', preview: 'off' }),
     ])], view: { center: { x: 1.2, z: 0 }, size: 23.5 },
   }
 }
@@ -201,10 +231,13 @@ function returnTrip(art: Site, i: Variant): Layout {
   const newVehicle = i === 0 ? neighbor(art, 2, -1.8, -5.8, right, 'Arriving shuttle')
     : i === 1 ? neighbor(art, 2, 1.8, 6.5, right, 'Fish van') : neighbor(art, 2, 4.4, 10.45, 0, 'Event shuttle')
   const room = i === 0 ? box(4.15, -2.5, 6.7, 8.5) : i === 1 ? box(8.7, 13.1, 7.8, 7.6) : box(-1.45, 17, 9.9, 7.8)
-  const next = phase('Later: find the open outbound route', [gate('Clear the new exit', exit)], [
-    cue('Check the changed vehicle position and find the open pocket beside the new route.', newVehicle, 0),
-    cue('Use the open pocket to set up for the exit. Look for room at the outside nose corner.', room, 0, room),
-    cue('Straighten across the marked exit and bring the rear bumper through.', exit, 0, exit),
+  const next = phase('Find the open exit', [gate('Clear the new exit', exit)], [
+    cue('A shuttle has parked in the old aisle. Pull out toward the open side of the bay.', newVehicle, { preview: 'forward' }),
+    cue('Use the open pocket to turn. Keep the outside front corner clear of the shuttle.', room, { near: room, preview: 'forward' }),
+    cue('Drive across the new exit stripe until the rear bumper is through.', exit, { heading: { yaw: exit.yaw ?? 0, tolerance: 0.28 }, preview: 'forward' }),
+  ], [
+    cue('The fish van took up space on the arrival side. There’s a free turning area on the other side.', newVehicle, { preview: 'off', followUp: 'If you’re still parked, back toward the free pocket before turning toward the exit.' }),
+    cue('Check that both ends of the SUV fit between the ends of the exit stripe.', exit, { heading: { yaw: exit.yaw ?? 0, tolerance: 0.42 }, preview: 'forward' }),
   ])
   next.remove = i === 0 ? ['Across the lane'] : ['Rear parked vehicle', 'Across the lane']
   next.add = [newVehicle]
