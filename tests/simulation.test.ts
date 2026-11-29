@@ -84,6 +84,8 @@ test('stops before colliding, preserves replay poses, and permits a fresh contac
   assert.equal(sim.contactCount, 1)
   assert.equal(sim.speed, 0)
   assert.equal(sim.lastContact?.obstacleId, 'wall')
+  assert.equal(sim.lastContact?.phase, 0)
+  assert.equal(sim.lastContact?.step, 0)
   const frames = sim.lastContact!.frames
   assert.ok(frames.at(-1)!.time - frames[0].time >= 1.98)
   assert.ok(frames.some(frame => frame.braking))

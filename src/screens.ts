@@ -54,6 +54,9 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
   const family = families.find(item => item.id === selected) ?? families[0]
   const next = nextUnfinished(families, save)
   const doneCount = families.flatMap(item => item.variants).filter(item => save.done[item.id]).length
+  const continueJob = doneCount && next && next.family !== family.id
+    ? button('continue', 'Continue', { extra: `data-key="${safe(next.id)}" aria-label="Continue at ${safe(next.place)}"` })
+    : ''
   const openFamilies = families.filter(item => !lockReason(item.variants[0], families, save)).length
   const modeLabels = (Object.keys(classInfo) as VehicleClass[]).map(key => {
     const info = classInfo[key]
@@ -98,18 +101,13 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
       <header class="garage-head">
         ${button('home', 'Main menu', { id: 'garage-back' })}
         <h1 id="garage-title">Choose a job</h1>
-        ${button('options', 'Options')}
+        <div class="garage-actions">${continueJob}${button('options', 'Options')}</div>
       </header>
       <section class="class-strip" aria-label="Vehicle classes">${modeLabels}</section>
       <div class="garage-body">
         <div class="family-browser">
           <div class="family-browser__header"><h2>Maneuvers</h2><span>${openFamilies} of ${families.length} open</span></div>
           <nav class="family-list" data-mode="${mode}" aria-label="Maneuvers">${familyButtons}</nav>
-          ${doneCount && next && next.family !== family.id
-            ? button('continue', 'Continue campaign <i class="action-chevron" aria-hidden="true"></i>', {
-              extra: `data-key="${safe(next.id)}" aria-label="Continue at ${safe(next.place)}"`,
-            })
-            : ''}
         </div>
         <section class="family-detail" aria-labelledby="family-heading">
           <div class="family-heading-row">

@@ -24,6 +24,8 @@ export interface WorldAssists {
   path?: readonly { pose: Pose; bodies?: readonly Rectangle[] }[]
   contact?: Point
   bayIssue?: Point
+  replayArea?: Rectangle
+  replayInset?: number
   overview?: boolean
   highContrast?: boolean
   reducedMotion?: boolean
@@ -148,6 +150,8 @@ export class GameWorld {
   private quality: Graphics = 'auto'
   private aspect = 16 / 9
   private overview = false
+  private replayArea?: Rectangle
+  private replayInset = 0
   private closed = false
 
   constructor(private readonly container: HTMLElement) {
@@ -215,13 +219,17 @@ export class GameWorld {
 
   private frameCamera(): void {
     const scenario = this.scope?.scenario
-    const bounds = scenario?.bounds
-    const center = this.overview ? bounds : scenario?.view?.center ?? bounds
+    const replay = this.replayArea
+    const bounds = replay ?? scenario?.bounds
+    const center = replay ?? (this.overview ? bounds : scenario?.view?.center ?? bounds)
+    const height = this.container.clientHeight || innerHeight
+    const inset = this.replayInset ? this.replayInset + 10 : height <= 420 ? 110 : 174
+    const reserved = replay ? Math.min(.70, inset / height) : 0
     const target = center ? new Vector3(center.x, 0, center.z) : defaultCameraCenter
-    this.camera.position.copy(target).addScaledVector(this.overview ? overhead : orbit, 47)
+    this.camera.position.copy(target).addScaledVector(this.overview && !replay ? overhead : orbit, 47)
     this.camera.lookAt(target)
     this.camera.updateMatrixWorld()
-    let size = scenario?.view?.size ?? 22
+    let size = replay ? 9 : scenario?.view?.size ?? 22
     if (bounds) {
       const yaw = bounds.yaw ?? 0
       const cos = Math.cos(yaw)
@@ -235,13 +243,13 @@ export class GameWorld {
           max.y = Math.max(Math.abs(point.y), max.y)
         }
       }
-      const fit = Math.max((max.x + 0.42) * 2 / this.aspect, (max.y + 0.38) * 2)
-      size = Math.max(size, fit * (this.overview ? 1.10 : 0.94))
+      const fit = Math.max((max.x + 0.42) * 2 / this.aspect, (max.y + 0.38) * 2 / (1 - reserved))
+      size = Math.max(size, fit * (replay ? 1 : this.overview ? 1.10 : 0.94))
     }
     this.camera.left = -size * this.aspect / 2
     this.camera.right = size * this.aspect / 2
-    this.camera.top = size / 2
-    this.camera.bottom = -size / 2
+    this.camera.top = size * (1 - reserved) / 2
+    this.camera.bottom = this.camera.top - size
     this.camera.updateProjectionMatrix()
   }
 
@@ -510,8 +518,12 @@ export class GameWorld {
   render(snapshot: WorldSnapshot, assists: WorldAssists = {}): void {
     const scope = this.scope
     if (!scope?.body) return
-    if (assists.overview !== undefined && assists.overview !== this.overview) {
-      this.overview = assists.overview
+    const overview = assists.overview ?? this.overview
+    const replayInset = assists.replayInset ?? 0
+    if (overview !== this.overview || assists.replayArea !== this.replayArea || replayInset !== this.replayInset) {
+      this.overview = overview
+      this.replayArea = assists.replayArea
+      this.replayInset = replayInset
       this.frameCamera()
     }
     const { pose } = snapshot
@@ -565,6 +577,8 @@ export class GameWorld {
     }
     this.lastContact = undefined
     this.overview = false
+    this.replayArea = undefined
+    this.replayInset = 0
     this.scene.background = new Color('#26383b')
     this.frameCamera()
     this.draw()

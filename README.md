@@ -15,7 +15,7 @@ Open the local URL printed by Vite. Select **Play**, choose **Car**, **SUV**, or
 
 Run `npm test` for the simulation and campaign checks. Run `npm run build` and `npm run preview` to verify the production build. The `dist/` directory can be served by a static web host.
 
-Vehicle GLBs in `public/models/` were made in Blender. Regenerate them with `blender -b -t 2 --python tools/generate-models.py`. The browser loads models for the selected job on demand. The menu stills are taken from the playable jobs and can be regenerated with `node tools/render-job-previews.mjs`. [Third-party licenses](public/licenses)
+Vehicle GLBs in `public/models/` were made in Blender. Regenerate them with `blender -b -t 2 --python tools/generate-models.py`. The browser loads models for the selected job on demand. The garage portraits use the same vehicles and can be regenerated with `blender -b --python tools/render-vehicle-portraits.py`. Use `node tools/render-job-previews.mjs` to recapture the playable courses. [Third-party licenses](public/licenses)
 
 ## Design documentation
 
@@ -35,13 +35,17 @@ Vehicle GLBs in `public/models/` were made in Blender. Regenerate them with `ble
 ## How it plays
 
 - Steer, move forward or reverse, and stop. Use the same core controls in all three modes.
-- Drive real-time 3D vehicle models through garages, side streets, and loading areas. A stable overhead camera keeps the whole vehicle and its surroundings visible.
+- Drive through garages, side streets, and loading areas. While stopped, select **Overview** to check the shape of the lot from above. Moving returns you to the driving camera.
 - Parking jobs end when the vehicle is stopped inside the marked bay. Exit jobs end when the entire vehicle, including the trailer if attached, clears the exit.
-- Practice jobs can show a predicted path for the full vehicle footprint. Later jobs remove the guide and use unfamiliar layouts. A contact replay shows which corner hit and how the vehicle was positioned.
+- Guided jobs coach you through each step. On Demand jobs offer a hint when you ask, and a second request in the same position can reveal the next move. Solo jobs leave the route to you.
+- A contact replay shows the corner that hit and the two seconds before impact. Find it in Pause and after finishing a job with contact.
 - Pulling forward and trying again is part of the challenge. The priority is getting through cleanly, not beating a clock.
 
 ## Screen and controls
 
-The game is designed for **landscape play only**. Desktop players use a keyboard. Phones and tablets use landscape touch controls for steering and movement. In portrait, gameplay pauses, inputs clear, and a rotate-device prompt appears. Turning the device back does not reset the job.
+Gameplay runs in landscape. On a phone or tablet, turn sideways to load a job. Rotating during a run clears the controls and pauses the attempt until you resume.
+
+- **Keyboard.** Use **A/D** to steer, **W/S** to drive or reverse, and **Space** to brake. Hold **Shift** to crawl. **H** requests a hint in On Demand, and **Esc** pauses. Change these in Options.
+- **Touch.** Hold an arrow to steer and hold **D** or **R** with your other thumb. Tap **Slow** to toggle precision speed. Hold **Stop** to brake. You can swap the pads in Options.
 
 The game practises spatial judgment at low speeds. It is not a substitute for real-world driving instruction.

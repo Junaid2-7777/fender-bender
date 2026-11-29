@@ -15,6 +15,7 @@ import { viewportIssue, type ViewportIssue } from './viewport'
 type Overlay = 'options' | 'bindings' | 'credits' | 'controls' | 'confirm' | 'viewport' | 'game' | ''
 type Confirmation = 'restart' | 'leave' | 'reset' | 'checkpoint'
 type BlockedViewport = Exclude<ViewportIssue, ''>
+type DialogStyle = 'checkpoint' | 'result' | 'replay'
 
 const app = document.querySelector<HTMLElement>('#app')!
 const page = document.createElement('div')
@@ -114,10 +115,10 @@ function renderGarage(note = '', focus?: string): void {
   }
 }
 
-function dialogContent(kind: Overlay, content: string, focusSelector = 'button'): void {
+function dialogContent(kind: Overlay, content: string, focusSelector = 'button', style?: DialogStyle): void {
   if (!dialog.open) focusBeforeDialog = document.activeElement as HTMLElement | null
   if (kind !== 'bindings') waitingForKey = undefined
-  dialog.classList.remove('dialog--replay')
+  dialog.className = style ? `dialog dialog--${style}` : 'dialog'
   overlay = kind
   dialog.innerHTML = content
   if (!dialog.open) dialog.showModal()
@@ -274,6 +275,7 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
       },
       finish: session => storeCompletion(session, runGeneration),
       playback: updateReplay,
+      replayInset: () => Math.max(0, stage.clientHeight - dialog.getBoundingClientRect().top),
     })
     game = candidate
     await candidate.load(controller.signal, fraction => {
@@ -362,17 +364,21 @@ function showGameDialog(pausedFocus = 'button'): void {
     dialogContent('game', panel(tag, meta.place, `<p>${safe(meta.objective)}</p>${introduction}`,
       button('start-drive', 'Start driving', { primary: true }) + button('level-select', 'Level select')))
   } else if (game.state === 'phase') {
-    dialogContent('game', panel(tag, sim.phase.label, `<p>${safe(game.goalLabel)}</p>`,
-      button('start-drive', 'Continue driving', { primary: true }) + button('level-select', 'Level select')))
+    const part = `${meta.id} · Part ${sim.phaseIndex + 1} of ${meta.phases.length}`
+    dialogContent('game', panel(part, sim.phase.label, `<p>${safe(game.goalLabel)}</p>`,
+      button('start-drive', 'Continue driving', { primary: true }) + button('level-select', 'Level select')),
+    'button', 'checkpoint')
   } else if (game.state === 'results') {
     const { nextVariant, nextFamily } = upcoming(meta)
-    const next = nextVariant ? button('next-variant', `Next scenario · ${assistanceInfo[nextVariant.assistance].title}`, { primary: true }) : ''
-    const family = nextFamily ? button('next-family', 'Next family', { primary: !nextVariant }) : ''
-    const record = `<p>${safe(meta.place)}</p><dl class="result-stats"><div><dt>Contacts</dt><dd>${sim.contactCount}</dd></div>${meta.assistance === 'hint' ? `<div><dt>Hints requested</dt><dd>${sim.hintCount}</dd></div>` : ''}</dl>`
+    const next = nextVariant ? button('next-variant', `Next job · ${assistanceInfo[nextVariant.assistance].title}`, { primary: true }) : ''
+    const family = nextFamily ? button('next-family', 'Next maneuver', { primary: !nextVariant }) : ''
+    const record = `<dl class="result-stats${sim.clean ? ' result-stats--clean' : ''}"><div><dt>Contacts</dt><dd>${sim.contactCount}</dd></div>${meta.assistance === 'hint' ? `<div><dt>Hints requested</dt><dd>${sim.hintCount}</dd></div>` : ''}</dl>`
     const retry = lockReason(meta, familiesFor(meta.mode), save) ? '' : button('retry', 'Retry')
+    const replay = game.canReplay ? button('replay', 'Replay contact') : ''
+    const focus = replay && dialog.classList.contains('dialog--replay') ? '[data-action="replay"]' : 'button'
     const resetNote = runAfterReset ? '<p>Progress was reset while this job was open. Start a fresh attempt to save a new result.</p>' : ''
-    dialogContent('game', panel(tag, sim.clean ? 'Clean run' : 'Job complete', record + resetNote,
-      next + family + retry + button('level-select', 'Level select')))
+    dialogContent('game', panel(`${meta.id} · ${meta.place}`, sim.clean ? 'Clean run' : 'Job complete', record + resetNote,
+      next + family + replay + retry + button('level-select', 'Level select')), focus, 'result')
   } else if (game.state === 'restoring') {
     dialogContent('game', panel(tag, 'Graphics interrupted',
       '<p>The driving scene is paused. If the view stays unavailable, reload the job or return to the level list.</p>',
@@ -386,19 +392,21 @@ function showGameDialog(pausedFocus = 'button'): void {
       <span id="replay-time" aria-hidden="true"></span>
     </label>` : ''
     const transport = hasTimeline ? button('toggle-replay', playback.playing ? 'Pause replay' : 'Play replay', { id: 'transport-replay' }) : ''
+    const contact = sim.lastContact
+    const part = contact && meta.phases.length > 1 ? `Part ${contact.phase + 1} · ` : ''
     dialogContent('game', panel(tag, 'Contact replay',
-      `<p>${safe(sim.lastContact?.message ?? 'Vehicle made contact')}.</p>${timeline}`,
+      `<p>${part}${safe(contact?.message ?? 'Vehicle made contact')}.</p>${timeline}`,
       transport + button('close-replay', 'Close replay', { primary: true })),
-      '[data-action="close-replay"]',
+      '[data-action="close-replay"]', 'replay',
     )
-    dialog.classList.add('dialog--replay')
     if (playback) updateReplay(playback)
   } else {
+    const focus = game.canReplay && dialog.classList.contains('dialog--replay') ? '[data-action="replay"]' : pausedFocus
     dialogContent('game', panel(tag, 'Paused', `<p>${safe(game.goalLabel)}</p>`,
       button('start-drive', 'Resume', { primary: true }) + button('restart', 'Restart')
       + (sim.phaseIndex > 0 ? button('checkpoint', 'Restart checkpoint') : '')
       + (game.canReplay ? button('replay', 'Replay contact') : '')
-      + button('controls', 'Controls') + button('options', 'Options') + button('level-select', 'Level select')), pausedFocus)
+      + button('controls', 'Controls') + button('options', 'Options') + button('level-select', 'Level select')), focus)
   }
 }
 
@@ -431,7 +439,6 @@ function updateReplay(playback: ReplayPlayback): void {
 }
 
 function closeCurrentOverlay(): void {
-  dialog.classList.remove('dialog--replay')
   if (overlay === 'options') afterOptions()
   else if (overlay === 'bindings') showOptions('[data-action="bindings"]')
   else if (overlay === 'controls') showGameDialog('[data-action="controls"]')
@@ -448,7 +455,6 @@ function closeCurrentOverlay(): void {
 }
 
 function activate(action: string, key = ''): void {
-  dialog.classList.remove('dialog--replay')
   switch (action) {
     case 'play':
       renderGarage('', activeFamily || undefined)

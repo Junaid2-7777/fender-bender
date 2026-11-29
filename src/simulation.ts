@@ -51,6 +51,8 @@ export interface ContactEvent {
   impactSpeed: number
   point: Point
   time: number
+  phase: number
+  step: number
   pose: Pose
   frames: ReplayFrame[]
 }
@@ -578,7 +580,8 @@ export class DrivingSimulation {
     const frame = this.replayFrame()
     this.lastContact = {
       obstacleId: contact.id, obstacleStyle: contact.obstacleStyle, side: contact.side, message, impactSpeed,
-      part: contact.part, point: contact.point, time: frame.time, pose: frame.pose, frames: [...this.history, frame],
+      part: contact.part, point: contact.point, time: frame.time, phase: this.phaseIndex, step: this.stepIndex,
+      pose: frame.pose, frames: [...this.history, frame],
     }
   }
 
