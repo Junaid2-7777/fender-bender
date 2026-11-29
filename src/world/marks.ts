@@ -175,6 +175,7 @@ export class Marks {
   private readonly glyphs = new Map<string, MeshBasicMaterial>()
   private goalSet?: readonly Goal[]
   private current = -1
+  private highContrast = false
   private assistPath?: readonly { bodies?: readonly Rectangle[] }[]
   private assistFocus?: Rectangle
 
@@ -196,6 +197,8 @@ export class Marks {
   }
 
   contrast(high: boolean): void {
+    if (this.highContrast === high) return
+    this.highContrast = high
     this.goalInk.color.set(high ? '#e7fff2' : '#a9e5cb')
     this.paper.color.set(high ? '#ffe451' : '#f4d78b')
     this.focusInk.color.set(high ? '#ffdb58' : '#f3d799')
