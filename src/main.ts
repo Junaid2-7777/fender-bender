@@ -1,9 +1,9 @@
 import '@fontsource/barlow-condensed/latin-700.css'
-import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource-variable/dm-sans'
 import './styles.css'
 import { campaignFamilies, findScenarioMeta, loadScenario } from './campaign'
 import { GameAudio } from './audio'
+import { focusByArrow, isArrowKey } from './keyboard-navigation'
 import { actionLabels, canStoreSave, defaultKeys, isSaveStorageKey, readSave, recordCompletion, refreshSave, resetProgress, saveSelection, saveSettings } from './settings'
 import type { Action, Settings, SettingsPatch } from './settings'
 import type { GameSession, ReplayPlayback } from './game-session'
@@ -82,17 +82,18 @@ function exitGame(): void {
   runGeneration = undefined
 }
 
-function renderHome(focus = false): void {
+function renderHome(focus: 'play' | 'options' = 'play'): void {
   exitGame()
   closeDialog(false)
   view = 'home'
-  page.innerHTML = home(save)
+  page.innerHTML = home()
   window.scrollTo(0, 0)
-  if (focus) document.getElementById('play-button')?.focus()
+  page.querySelector<HTMLElement>(`[data-action="${focus}"]`)?.focus({ preventScroll: true })
 }
 
 function renderGarage(note = '', focus?: string): void {
   const wasGame = view === 'game'
+  const focusKey = focus ?? (wasGame ? currentMeta?.id : undefined)
   const currentList = page.querySelector<HTMLElement>('.family-list')
   const outgoingClass = currentList?.dataset.mode as VehicleClass | undefined
   if (currentList && outgoingClass) familyScroll[outgoingClass] = currentList.scrollTop
@@ -113,13 +114,12 @@ function renderGarage(note = '', focus?: string): void {
     if (top < list.scrollTop || selected.offsetHeight > list.clientHeight) list.scrollTop = top
     else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight
   }
-  if (focus) {
-    page.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true })
-  } else if (wasGame) {
-    selected?.focus()
-  } else {
-    document.getElementById('garage-back')?.focus()
-  }
+  const key = focusKey && CSS.escape(focusKey)
+  const target = key ? page.querySelector<HTMLElement>(`[data-action="scenario"][data-key="${key}"]`)
+    ?? page.querySelector<HTMLElement>(`[data-key="${key}"], [data-action="${key}"]`) : null
+  const nextFocus = target ?? (wasGame ? selected : null) ?? document.getElementById('garage-back')
+  nextFocus?.focus({ preventScroll: true })
+  if (nextFocus?.matches('[data-action="scenario"]')) nextFocus.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
 function dialogContent(kind: Overlay, content: string, focusSelector = 'button', style?: DialogStyle): void {
@@ -160,7 +160,7 @@ function showOptions(focusSelector = 'button'): void {
 }
 
 function afterOptions(): void {
-  if (view === 'game') showGameDialog()
+  if (view === 'game') showGameDialog('[data-action="options"]')
   else closeDialog()
 }
 
@@ -201,7 +201,7 @@ function currentViewportIssue(): ViewportIssue {
   return viewportIssue(window.visualViewport?.width ?? innerWidth, window.visualViewport?.height ?? innerHeight)
 }
 
-function showViewportDialog(issue: BlockedViewport, meta?: ScenarioMeta): void {
+function showViewportDialog(issue: BlockedViewport, meta?: ScenarioMeta, focusSelector?: string): void {
   const portrait = issue === 'portrait'
   const title = portrait ? 'Rotate to landscape' : 'Make more room'
   const detail = portrait
@@ -210,7 +210,7 @@ function showViewportDialog(issue: BlockedViewport, meta?: ScenarioMeta): void {
   const fullscreen = (touch.matches || navigator.maxTouchPoints > 0) && !document.fullscreenElement && document.fullscreenEnabled
     ? button('landscape', 'Try fullscreen', { primary: true }) : ''
   const leave = meta ? button('cancel-viewport', 'Cancel') : button('level-select', 'Level select')
-  dialogContent(meta ? 'viewport' : 'game', panel(meta ? `${meta.id} · ${meta.place}` : 'Landscape play', title, `<p>${detail}</p>`, fullscreen + leave))
+  dialogContent(meta ? 'viewport' : 'game', panel(meta ? `${meta.id} · ${meta.place}` : 'Landscape play', title, `<p>${detail}</p>`, fullscreen + leave), focusSelector)
 }
 
 function waitForViewport(meta: ScenarioMeta, issue: BlockedViewport): void {
@@ -356,11 +356,11 @@ function upcoming(meta: ScenarioMeta): { nextVariant?: ScenarioMeta; nextFamily?
   }
 }
 
-function showGameDialog(pausedFocus = 'button'): void {
+function showGameDialog(focusSelector?: string): void {
   if (view !== 'game') return
   if (gameError) {
     dialogContent('game', panel('Job unavailable', 'Couldn’t open the scene', `<p>${safe(gameError)}</p>`,
-      button('retry-load', 'Retry', { primary: true }) + button('options', 'Options') + button('level-select', 'Level select')))
+      button('retry-load', 'Retry', { primary: true }) + button('options', 'Options') + button('level-select', 'Level select')), focusSelector)
     return
   }
   if (!game) {
@@ -371,7 +371,7 @@ function showGameDialog(pausedFocus = 'button'): void {
   const meta = game.scenario
   const tag = `${meta.id} · ${assistanceInfo[meta.assistance].title}`
   if (game.viewport && game.state !== 'results' && game.state !== 'restoring') {
-    showViewportDialog(game.viewport)
+    showViewportDialog(game.viewport, undefined, focusSelector)
   } else if (game.state === 'driving') {
     closeDialog(false)
     game.host.focus({ preventScroll: true })
@@ -387,7 +387,7 @@ function showGameDialog(pausedFocus = 'button'): void {
     const part = `${meta.id} · Part ${sim.phaseIndex + 1} of ${meta.phases.length}`
     dialogContent('game', panel(part, sim.phase.label, `<p>${safe(game.goalLabel)}</p>`,
       button('start-drive', 'Continue driving', { primary: true }) + button('level-select', 'Level select')),
-    '#dialog-title', 'checkpoint')
+    focusSelector ?? '#dialog-title', 'checkpoint')
   } else if (game.state === 'results') {
     const { nextVariant, nextFamily } = upcoming(meta)
     const next = !resultMilestone && nextVariant ? button('next-variant', `Next job · ${assistanceInfo[nextVariant.assistance].title}`, { primary: true }) : ''
@@ -424,7 +424,7 @@ function showGameDialog(pausedFocus = 'button'): void {
     )
     if (playback) updateReplay(playback)
   } else {
-    const focus = game.canReplay && dialog.classList.contains('dialog--replay') ? '[data-action="replay"]' : pausedFocus
+    const focus = game.canReplay && dialog.classList.contains('dialog--replay') ? '[data-action="replay"]' : focusSelector
     dialogContent('game', panel(tag, 'Paused', `<p>${safe(game.goalLabel)}</p>`,
       button('start-drive', 'Resume', { primary: true }) + button('restart', 'Restart')
       + (sim.phaseIndex > 0 ? button('checkpoint', 'Restart checkpoint') : '')
@@ -465,14 +465,17 @@ function closeCurrentOverlay(): void {
   else if (overlay === 'bindings') showOptions('[data-action="bindings"]')
   else if (overlay === 'controls') showGameDialog('[data-action="controls"]')
   else if (overlay === 'confirm') {
-    if (confirmation === 'reset') showOptions()
-    else showGameDialog()
+    const back = confirmation === 'reset' ? 'clear-progress' : confirmation === 'leave' ? 'level-select' : confirmation
+    const focus = back ? `[data-action="${back}"]` : 'button'
+    if (confirmation === 'reset') showOptions(focus)
+    else showGameDialog(focus)
   } else if (overlay === 'credits') closeDialog()
   else if (overlay === 'viewport') closeDialog()
   else if (overlay === 'game') {
     if (loadAttempt && currentMeta && dialog.querySelector('#cancel-load')) renderGarage('', currentMeta.id)
     else if (game?.state === 'replay') game.finishReplay()
     else if (game && !game.viewport && game.state === 'paused') game.start()
+    else activate('level-select')
   }
 }
 
@@ -482,7 +485,7 @@ function activate(action: string, key = ''): void {
       renderGarage('', activeClass)
       break
     case 'home':
-      renderHome(true)
+      renderHome()
       break
     case 'class':
       if (!Object.hasOwn(classInfo, key)) break
@@ -536,8 +539,8 @@ function activate(action: string, key = ''): void {
       else if (confirmation === 'reset') {
         storageAvailable = resetProgress(save)
         activeFamily = familiesFor(activeClass)[0]?.id ?? ''
-        if (view === 'garage') renderGarage()
-        else if (view === 'home') renderHome()
+        if (view === 'garage') renderGarage('', 'options')
+        else if (view === 'home') renderHome('options')
         showOptions()
       }
       confirmation = undefined
@@ -597,26 +600,38 @@ app.addEventListener('click', event => {
   activate(node.dataset.action!, node.dataset.key)
 })
 
-page.addEventListener('keydown', event => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  if (!(event.target instanceof HTMLButtonElement) || event.target.getAttribute('role') !== 'tab') return
-  const tab = event.target
-  const list = tab.parentElement!
-  const vertical = list.getAttribute('aria-orientation') === 'vertical'
-  const previous = vertical ? 'ArrowUp' : 'ArrowLeft'
-  const next = vertical ? 'ArrowDown' : 'ArrowRight'
-  if (![previous, next, 'Home', 'End'].includes(event.key)) return
-  event.preventDefault()
+function navigateGarage(key: string, target: HTMLElement | null): boolean {
+  const action = target?.dataset.action
+  const selectClass = () => page.querySelector<HTMLElement>('[data-action="class"][aria-selected="true"]')?.focus()
+  const selectManeuver = () => page.querySelector<HTMLElement>('[data-action="family"][aria-selected="true"]')?.focus()
+  const selectJob = () => page.querySelector<HTMLElement>('[data-action="scenario"]:not([aria-disabled="true"])')?.focus()
 
-  const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-  const current = tabs.indexOf(tab)
-  let index = current
-  if (event.key === 'Home') index = 0
-  else if (event.key === 'End') index = tabs.length - 1
-  else if (event.key === previous) index = (current - 1 + tabs.length) % tabs.length
-  else index = (current + 1) % tabs.length
-  if (index !== current) activate(tabs[index].dataset.action!, tabs[index].dataset.key)
-})
+  if (action === 'class' && (key === 'Enter' || key === 'ArrowDown')) selectManeuver()
+  else if (action === 'class' && key === 'ArrowUp') document.getElementById('garage-back')?.focus()
+  else if (action === 'family' && (key === 'Enter' || key === 'ArrowRight')) selectJob()
+  else if (action === 'family' && key === 'ArrowLeft') selectClass()
+  else if (target?.closest('#family-detail') && key === 'ArrowLeft') selectManeuver()
+  else if (target?.matches('#family-detail') && (key === 'Enter' || key === 'ArrowRight')) selectJob()
+  else if (target?.closest('.garage-head') && key === 'ArrowDown') selectClass()
+  else if (target?.getAttribute('role') === 'tab') {
+    const list = target.parentElement!
+    const vertical = list.getAttribute('aria-orientation') === 'vertical'
+    const previous = vertical ? 'ArrowUp' : 'ArrowLeft'
+    const next = vertical ? 'ArrowDown' : 'ArrowRight'
+    if (![previous, next, 'Home', 'End'].includes(key)) return false
+    const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'))
+    const current = tabs.indexOf(target)
+    const index = key === 'Home' ? 0 : key === 'End' ? tabs.length - 1
+      : (current + (key === previous ? -1 : 1) + tabs.length) % tabs.length
+    const tab = tabs[index]
+    if (tab !== target) activate(tab.dataset.action!, tab.dataset.key)
+  } else if (isArrowKey(key)) {
+    const group = target?.closest<HTMLElement>('#family-detail, .garage-head')
+    if (group) focusByArrow(group, target, key)
+    else selectClass()
+  } else return false
+  return true
+}
 
 function updateSetting(event: Event): void {
   const node = event.target
@@ -662,12 +677,8 @@ window.addEventListener('storage', event => {
     } else {
       applySettings()
       if (view === 'garage' && !dialog.open) {
-        const focus = (document.activeElement as HTMLElement | null)?.dataset.key
-        renderGarage('', focus)
-      } else if (view === 'home') {
-        const total = Object.keys(save.done).length
-        const progress = page.querySelector('#title-progress')
-        if (progress) progress.textContent = total ? total + ' of 90 jobs complete' : '90 driving jobs'
+        const focus = (document.activeElement as HTMLElement | null)?.dataset
+        renderGarage('', focus?.key ?? focus?.action)
       }
     }
   })
@@ -717,6 +728,40 @@ window.addEventListener('keydown', event => {
   waitingForKey = undefined
   dialogContent('bindings', bindings(save.settings, undefined, 'Binding saved.'), `[data-key="${action}"]`)
 }, { capture: true })
+
+window.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const { key } = event
+  const target = event.target instanceof HTMLElement ? event.target : null
+  const inMenu = dialog.open || view !== 'game'
+
+  if (inMenu && event.repeat && (key === 'Enter' || key === 'Escape' || key === ' ')) {
+    event.preventDefault()
+    return
+  }
+
+  if (dialog.open) {
+    // Selects and sliders own their arrow keys. Escape uses the dialog's cancel event.
+    if (target?.matches('input:not([type="checkbox"]), select, textarea')) return
+    if (isArrowKey(key)) focusByArrow(dialog, target, key)
+    else if (key === 'Enter' && target instanceof HTMLInputElement && target.type === 'checkbox') target.click()
+    else if (key === 'Enter' && target?.id === 'dialog-title') {
+      const primary = dialog.querySelector<HTMLButtonElement>('.button--primary, button[data-action="level-select"]')
+      primary?.click()
+    } else return
+  } else if (key === 'Escape' && view === 'garage') renderHome()
+  else if (key === 'Escape' && game?.state === 'driving') game.pause()
+  else if (view === 'garage') {
+    if (!navigateGarage(key, target)) return
+  } else if (view === 'home' && isArrowKey(key)) {
+    const menu = page.querySelector<HTMLElement>('.title-menu')
+    if (!menu) return
+    focusByArrow(menu, target, key)
+  } else return
+
+  event.preventDefault()
+  event.stopPropagation()
+})
 
 applySettings()
 renderHome()

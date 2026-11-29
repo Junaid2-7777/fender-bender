@@ -63,55 +63,61 @@ button:disabled { cursor: default; opacity: .55; }
   align-items: center;
   min-height: 100svh;
   overflow: hidden;
-  background: #101a23;
+  background: var(--asphalt);
 }
-.title-art,
-.hero-shade { position: absolute; inset: 0; z-index: -1; }
 .title-art {
-  background: #101a23 url('/art/cover-diorama.webp') 63% center / cover no-repeat;
-}
-.hero-shade {
-  background: linear-gradient(90deg, #09141a72 0%, #09141a2e 30%, transparent 58%),
-    linear-gradient(0deg, #09141a83 0%, transparent 18%);
+  position: absolute;
+  inset: 0 0 0 31%;
+  z-index: -1;
+  background: url('/art/cover-diorama.webp') right center / cover no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 22%);
 }
 .title-content {
-  width: min(44rem, 82vw);
-  margin-left: max(clamp(1.5rem, 7.3vw, 9rem), env(safe-area-inset-left));
-  padding: calc(var(--edge-top) + 1.7rem) 0 calc(var(--edge-bottom) + 2rem);
-  animation: arrival .56s ease both;
+  width: min(39vw, 30rem);
+  margin-left: max(8vw, var(--edge-left));
+  padding-block: var(--edge-top) var(--edge-bottom);
 }
-@keyframes arrival {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+.title-mark {
+  display: block;
+  width: clamp(2.25rem, 4.8vw, 3.25rem);
+  height: auto;
+  margin-bottom: clamp(.7rem, 2.4vh, 1.35rem);
 }
-.roadmark { display: flex; gap: .25rem; margin: 0 0 1.2rem .32rem; }
-.roadmark i { height: 5px; width: 22px; background: var(--road); transform: skewX(-25deg); }
-.roadmark i:nth-child(2) { opacity: .63; }
-.roadmark i:nth-child(3) { opacity: .28; }
 .wordmark {
-  font: 800 italic clamp(5.3rem, 12vw, 12rem)/.75 var(--display);
-  letter-spacing: -.035em;
+  font: 700 clamp(4.3rem, min(10.2vw, 17svh), 10.25rem)/.81 var(--display);
+  letter-spacing: -.018em;
   text-transform: uppercase;
-  transform: translateX(-.04em);
-  max-width: max-content;
-  text-shadow: 0 8px 42px #0007;
+  margin-left: -.025em;
 }
-.wordmark span { display: block; padding-right: .17em; }
-.wordmark span + span { color: var(--road); }
+.wordmark span { display: block; }
 .title-copy {
-  max-width: 20rem;
-  margin: clamp(1.2rem, 3vh, 2.2rem) 0 0;
-  color: #fff2d9e5;
-  font-size: clamp(.94rem, 1.5vw, 1.15rem);
-  line-height: 1.55;
+  margin-top: clamp(.82rem, 2.8vh, 1.65rem);
+  color: var(--muted);
+  font-size: clamp(.9rem, 1.3vw, 1.1rem);
+  line-height: 1.35;
 }
-.title-menu { display: grid; gap: .55rem; width: min(18.8rem, 100%); margin-top: 1.5rem; }
-.title-menu .button { min-height: 48px; }
-.title-menu .button--primary { justify-content: flex-start; padding: .6rem 1.1rem; font-size: 1.13rem; min-height: 54px; }
-.title-aux { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
-.play-glyph { border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 10px solid currentColor; }
-.title-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; color: #cfdbd5; font-size: .77rem; margin-top: 1.4rem; }
-.bullet-dot { height: 4px; width: 4px; border-radius: 50%; background: var(--road); }
+.title-menu {
+  display: grid;
+  gap: .25rem;
+  width: min(16.5rem, 100%);
+  margin-top: clamp(1rem, 3.5vh, 1.8rem);
+}
+.title-menu .button--primary {
+  justify-content: space-between;
+  min-height: 50px;
+  padding-inline: .95rem 1.05rem;
+  font-size: 1.05rem;
+}
+.title-aux { display: grid; grid-template-columns: 1fr 1fr; gap: .28rem; }
+.title-aux .button {
+  justify-content: flex-start;
+  padding-inline: .88rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.title-aux .button:hover { background: var(--petrol); color: var(--chalk); }
 
 .garage {
   --garage-padding: max(1rem, 4vw);
@@ -128,7 +134,7 @@ button:disabled { cursor: default; opacity: .55; }
 .garage-head .button { justify-self: start; white-space: nowrap; }
 .garage-actions { display: flex; justify-self: end; gap: .4rem; }
 .garage-head h1 {
-  font: 750 clamp(2.25rem, 5.25vw, 4.25rem)/.95 var(--display);
+  font: 700 clamp(2.2rem, 4.25vw, 3.5rem)/.95 var(--display);
   text-align: center;
   text-transform: uppercase;
   letter-spacing: .016em;
@@ -189,7 +195,6 @@ button:disabled { cursor: default; opacity: .55; }
   border-bottom: 1px solid var(--line);
 }
 .family-browser__header h2 { font: 700 1.35rem/1.15 var(--display); }
-.family-browser__header span { color: var(--muted); font-size: .74rem; white-space: nowrap; }
 .family-list {
   display: grid;
   grid-auto-rows: max-content;
@@ -221,11 +226,8 @@ button:disabled { cursor: default; opacity: .55; }
 .family-number { color: #adcbc2; font-size: .78rem; font-weight: 720; font-variant-numeric: tabular-nums; }
 .family-name { font-size: .9rem; line-height: 1.25; font-weight: 660; }
 .family-state { font-size: .73rem; color: var(--muted); }
-.family-row[data-locked="true"]:not([aria-selected="true"]) .family-name { color: #c0ccc8; }
 .family-detail { align-self: stretch; min-width: 0; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; padding: .2rem .25rem .35rem; }
 .family-detail:focus-visible { outline: 2px solid var(--road); outline-offset: -2px; }
-.family-heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
-.family-id { color: var(--muted); font-size: .77rem; white-space: nowrap; }
 .family-detail h2 { font: 740 clamp(2.05rem, 4.1vw, 3.7rem)/.98 var(--display); text-wrap: balance; }
 .family-description { color: var(--muted); line-height: 1.42; margin-top: .5rem; max-width: 40rem; }
 .work-orders { display: grid; margin-top: clamp(.75rem, 3vh, 1.45rem); border-top: 1px solid var(--line); }
@@ -525,15 +527,13 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 }
 
 @media (max-height: 540px) and (orientation: landscape) {
-  .title-content { padding-block: 1.25rem; }
-  .roadmark { margin-bottom: .55rem; }
-  .wordmark { font-size: clamp(3.8rem, 16vh, 6rem); }
-  .title-copy { margin-top: .65rem; font-size: .8rem; max-width: 16rem; }
-  .title-menu { width: 15rem; margin-top: .65rem; gap: .4rem; }
-  .title-menu .button { min-height: 36px; }
-  .title-menu .button--primary { min-height: 42px; font-size: 1rem; }
-  .title-foot { margin-top: .6rem; font-size: .66rem; }
-  .touch-input .title-content { padding-block: .7rem; }
+  .title-content { width: min(19rem, 44vw); margin-left: max(6.5vw, var(--edge-left)); }
+  .title-mark { width: clamp(1.6rem, 7.5svh, 2.4rem); margin-bottom: .65rem; }
+  .wordmark { font-size: clamp(2.45rem, 16svh, 6rem); }
+  .title-copy { margin-top: .65rem; font-size: .85rem; }
+  .title-menu { width: min(14rem, 100%); margin-top: .8rem; }
+  .title-menu .button { min-height: 44px; }
+  .title-menu .button--primary { font-size: 1rem; }
   .touch-input :is(.title-menu, .garage-head, .dialog-actions) .button { min-width: 44px; min-height: 44px; }
   .garage { --garage-padding: 1rem; gap: .6rem; padding-top: var(--edge-top); }
   .garage-head h1 { font-size: clamp(1.38rem, 4.55vw, 2.08rem); }
@@ -568,10 +568,10 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 }
 @media (orientation: portrait) {
   .title-screen { align-items: end; }
-  .title-art { background-position: 70% 20%; }
-  .hero-shade { background: linear-gradient(0deg, #09141afb 2%, #09141ae4 31%, #09141a12 79%); }
-  .title-content { width: min(88vw, 35rem); margin-left: max(6vw, env(safe-area-inset-left)); }
-  .wordmark { font-size: clamp(4.75rem, 17vw, 9rem); }
+  .title-art { inset: 0 0 auto; height: 59%; background-position: 80% center; mask-image: linear-gradient(#000 63%, transparent); }
+  .title-content { width: min(84vw, 30rem); margin-left: max(8vw, var(--edge-left)); padding-bottom: max(1.5rem, var(--edge-bottom)); }
+  .title-mark { width: clamp(1.8rem, 8vw, 2.6rem); }
+  .wordmark { font-size: clamp(3.45rem, 17vw, 8rem); }
   .garage { --garage-padding: .8rem; height: auto; min-height: 100svh; overflow: visible; }
   .garage-head { gap: .35rem; }
   .garage-actions { gap: .25rem; }
@@ -606,14 +606,13 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   .garage-head h1 { font-size: 1.19rem; }
   .class-card { --portrait-width: 2.05rem; padding: .17rem .43rem; }
   .class-card__name { font-size: 1rem; }
-  .touch-input .title-content { padding-block: .46rem; }
-  .touch-input .wordmark { font-size: clamp(2.35rem, 17svh, 3.15rem); }
-  .touch-input .roadmark { margin-bottom: .36rem; }
-  .touch-input .title-copy { margin-top: .45rem; line-height: 1.4; }
-  .touch-input .title-menu { margin-top: .52rem; gap: .32rem; }
-  .touch-input .title-foot { display: none; }
+  .title-content { padding-block: max(.42rem, env(safe-area-inset-top)) max(.42rem, env(safe-area-inset-bottom)); }
+  .title-mark { margin-bottom: .5rem; }
+  .wordmark { font-size: clamp(2.2rem, 15.8svh, 3rem); }
+  .title-copy { margin-top: .55rem; font-size: .78rem; }
+  .title-menu { margin-top: .65rem; gap: .12rem; }
+  .title-aux .button { font-size: .8rem; }
   .touch-input .family-row { grid-template-columns: 1.18rem minmax(0, 1fr) auto; gap: .27rem; padding-inline: .34rem; }
-  .touch-input .family-heading-row { gap: .55rem; }
   .touch-input .family-detail h2 { font-size: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .touch-input .family-description {
     position: absolute;

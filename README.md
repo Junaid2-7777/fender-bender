@@ -45,8 +45,8 @@ Vehicle GLBs in `public/models/` were made in Blender. Regenerate them with `ble
 
 Gameplay runs in landscape. On a phone or tablet, turn sideways to load a job. Rotating during a run clears the controls and pauses the attempt until you resume.
 
-- **Garage.** Use **Tab** to move between the vehicle row, maneuver list, and job details. Use **←/→** to change vehicles and **↑/↓** to change maneuvers.
-- **Keyboard.** Use **A/D** to steer, **W/S** to drive or reverse, and **Space** to brake. Hold **Shift** to crawl. **H** requests a hint in On Demand, and **Esc** pauses. Change these in Options.
+- **Menus.** Use the arrow keys to move, **Enter** to select, and **Esc** to go back. In the garage, **←/→** changes vehicles and **↑/↓** changes maneuvers. **Enter** moves from the vehicle to its maneuvers and then to the jobs. **Tab** also reaches the buttons and form controls.
+- **Keyboard driving.** By default, use **←/→** or **A/D** to steer, **↑/↓** or **W/S** to drive or reverse, and **Space** to brake. Hold **Shift** to crawl. **H** requests a hint in On Demand, and **Esc** pauses. Customize driving bindings in Options.
 - **Touch.** Hold an arrow to steer and hold **D** or **R** with your other thumb. Tap **Slow** to toggle precision speed. Hold **Stop** to brake. You can swap the pads in Options.
 
 The game practises spatial judgment at low speeds. It is not a substitute for real-world driving instruction.

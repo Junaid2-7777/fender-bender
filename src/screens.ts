@@ -26,24 +26,21 @@ export function button(action: string, text: string, options: { primary?: boolea
   return `<button type="button" class="button ${primary ? 'button--primary' : ''}" data-action="${action}" ${id ? `id="${id}"` : ''} ${extra}>${text}</button>`
 }
 
-export function home(save: SaveData): string {
-  const completed = Object.keys(save.done).length
+export function home(): string {
   return `
     <main class="title-screen" aria-labelledby="title">
       <div class="title-art" aria-hidden="true"></div>
-      <div class="hero-shade" aria-hidden="true"></div>
       <div class="title-content">
-        <div class="roadmark" aria-hidden="true"><i></i><i></i><i></i></div>
-        <h1 id="title" class="wordmark"><span>Fender</span><span>Bender</span></h1>
-        <p class="title-copy">A miniature driving game about getting into tight spots and back out.</p>
+        <img class="title-mark" src="${import.meta.env.BASE_URL}favicon.png" alt="" width="64" height="64">
+        <h1 id="title" class="wordmark"><span>Fender</span> <span>Bender</span></h1>
+        <p class="title-copy">A miniature parking game.</p>
         <nav class="title-menu" aria-label="Main menu">
-          ${button('play', '<span class="play-glyph" aria-hidden="true"></span> Play', { primary: true, id: 'play-button' })}
+          ${button('play', 'Play <i class="action-chevron" aria-hidden="true"></i>', { primary: true, id: 'play-button' })}
           <div class="title-aux">
             ${button('options', 'Options')}
             ${button('credits', 'Credits')}
           </div>
         </nav>
-        <div class="title-foot"><span>3 vehicle classes</span><span class="bullet-dot" aria-hidden="true"></span><span id="title-progress">${completed ? `${completed} of 90 jobs complete` : '90 driving jobs'}</span></div>
       </div>
     </main>
   `
@@ -57,7 +54,6 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
   const continueJob = doneCount && next && next.family !== family.id
     ? button('continue', 'Continue', { extra: `data-key="${safe(next.id)}" aria-label="Continue at ${safe(next.place)}"` })
     : ''
-  const openFamilies = families.filter(item => !lockReason(item.variants[0], families, save)).length
   const modeLabels = (Object.keys(classInfo) as VehicleClass[]).map(key => {
     const info = classInfo[key]
     const active = mode === key
@@ -73,12 +69,11 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
   }).join('')
   const familyButtons = families.map((item, index) => {
     const done = item.variants.filter(variant => save.done[variant.id]).length
-    const locked = !!lockReason(item.variants[0], families, save)
     const active = family.id === item.id
-    return `<button type="button" class="family-row" data-action="family" data-key="${safe(item.id)}" data-locked="${locked}" id="maneuver-tab-${safe(item.id)}" role="tab" aria-selected="${active}" aria-controls="family-detail" tabindex="${active ? 0 : -1}">
+    return `<button type="button" class="family-row" data-action="family" data-key="${safe(item.id)}" id="maneuver-tab-${safe(item.id)}" role="tab" aria-selected="${active}" aria-controls="family-detail" tabindex="${active ? 0 : -1}">
       <span class="family-number">${String(index + 1).padStart(2, '0')}</span>
       <span class="family-name">${safe(item.title)}</span>
-      <span class="family-state">${locked ? 'Locked' : `${done}/3`}</span>
+      ${done ? `<span class="family-state" aria-hidden="true">${done}/${item.variants.length}</span><span class="screen-only">${done} of ${item.variants.length} jobs complete</span>` : ''}
     </button>`
   }).join('')
   const variantButtons = family.variants.map(item => {
@@ -108,14 +103,11 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
       <div class="class-strip" role="tablist" aria-label="Vehicle classes">${modeLabels}</div>
       <div class="garage-body" id="vehicle-panel" role="tabpanel" aria-labelledby="vehicle-tab-${mode}">
         <div class="family-browser">
-          <div class="family-browser__header"><h2 id="maneuvers-heading">Maneuvers</h2><span>${openFamilies} of ${families.length} open</span></div>
+          <div class="family-browser__header"><h2 id="maneuvers-heading">Maneuvers</h2></div>
           <div class="family-list" data-mode="${mode}" role="tablist" aria-labelledby="maneuvers-heading" aria-orientation="vertical">${familyButtons}</div>
         </div>
         <section class="family-detail" id="family-detail" data-key="family-detail" role="tabpanel" aria-labelledby="maneuver-tab-${safe(family.id)}" tabindex="0">
-          <div class="family-heading-row">
-            <h2 id="family-heading">${safe(family.title)}</h2>
-            <p class="mono family-id" aria-label="Job family ${safe(family.id)}">${safe(family.id)}</p>
-          </div>
+          <h2 id="family-heading">${safe(family.title)}</h2>
           <p class="family-description">${safe(family.description || classInfo[mode].detail)}</p>
           <div class="work-orders">${variantButtons}</div>
           <p class="garage-note" role="status">${safe(note)}</p>
