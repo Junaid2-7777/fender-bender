@@ -61,6 +61,10 @@ const dispatchRoutes = {
   'T10-C': [['F', 1680], ['FL', 249], ['F', 740], ['FL', 249], ['F', 1290], ['B', 740], ['BL', 58]],
 } satisfies Record<string, Move[]>
 
+const turnaroundApproach: Move[] = [
+  ['F', 1290], ['F', 94], ['FL', 430], ['F', 136], ['FL', 249], ['F', 136], ['FL', 187], ['F', 94],
+]
+
 function hold(sim: DrivingSimulation, input: DriveInput, frames: number): void {
   for (let frame = 0; frame < frames && !sim.complete && !sim.needsPhaseResume; frame++) sim.step(input)
 }
@@ -141,12 +145,32 @@ test('dock coaching points from the apron to the rails and then the bay mouth', 
 test('the turnaround coach leads a forward loop from the turning area to the exit', async () => {
   const sim = new DrivingSimulation(await loadScenario('T08-A'))
   const coach = () => pickCue(sim.phase.cues, sim.pose, sim.stepIndex, 'guided')
-  follow(sim, [['F', 1290]])
+  follow(sim, turnaroundApproach.slice(0, 1))
   assert.equal(sim.stepIndex, 1)
   assert.match(coach()?.text ?? '', /wide forward loop/)
-  follow(sim, [['F', 94], ['FL', 430], ['F', 136], ['FL', 249], ['F', 136], ['FL', 187], ['F', 94], ['FL', 187], ['F', 1680]])
+  follow(sim, [...turnaroundApproach.slice(1), ['FL', 187], ['F', 1680]])
   assert.match(coach()?.text ?? '', /between the ends of the stripe/)
   follow(sim, [['FR', 326]])
   assert.equal(sim.contactCount, 0)
   assert.equal(sim.clean, true)
+})
+
+test('turnaround recovery cues override the normal exit plan at the hitch limit and outside the end marks', async () => {
+  const sim = new DrivingSimulation(await loadScenario('T08-A'))
+  const coach = () => pickCue(sim.phase.cues, sim.pose, sim.stepIndex, 'guided', sim.feedback?.kind)
+  const hint = () => pickCue(sim.phase.hints, sim.pose, sim.stepIndex, 'hint', sim.feedback?.kind)
+
+  follow(sim, [...turnaroundApproach, ['FL', 252]])
+  assert.equal(sim.feedback?.kind, 'articulation')
+  assert.match(coach()?.text ?? '', /Straighten the wheels and pull forward/)
+  assert.equal(hint()?.preview, 'forward')
+
+  follow(sim, [['F', 150], ['FR', 180], ['F', 625]])
+  assert.equal(sim.feedback?.kind, 'missed-gate')
+  assert.match(coach()?.text ?? '', /Back the whole rig to the yard side/)
+  assert.equal(hint()?.preview, 'reverse')
+
+  follow(sim, [['B', 150]])
+  assert.notEqual(sim.feedback?.kind, 'missed-gate')
+  assert.equal(sim.contactCount, 0)
 })

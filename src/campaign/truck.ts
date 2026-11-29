@@ -198,6 +198,14 @@ function turnaround(art: Site, i: Variant): Layout {
   const exit = box(-2.4, -9.1, 13.0, 0.28, halfTurn)
   const exitLane = box(exit.x, exit.z + 1, exit.width + 3, 19, halfTurn)
   const exitHeading = { yaw: halfTurn, tolerance: 0.85 }
+  const recovery = [
+    cue('Straighten the wheels and pull forward a little to open the hitch angle before you turn again.', recess, {
+      step: 1, recovery: 'articulation', preview: 'forward',
+    }),
+    cue('Back the whole rig to the yard side of the stripe. Center the cab between the end marks, then drive out until the trailer clears.', exit, {
+      step: 1, recovery: 'missed-gate', preview: 'reverse',
+    }),
+  ]
   return {
     spawn: pose(-3.75 + i * 0.33, -6.2 - i * 0.25), bounds: box(1.0, 3.9, 39.6, 60.7),
     obstacles: [prop('End retaining wall', 'wall', box(0.7, 27.4 - i * 0.5, 36.8, 0.95), art.accent, 1.3),
@@ -209,6 +217,7 @@ function turnaround(art: Site, i: Variant): Layout {
       cue('Bring the whole trailer into the painted area. Leave room for the cab to turn before the far wall.', pocket, { step: 0, preview: 'forward' }),
       cue('Make a wide forward loop around the open side. If the turn gets tight, back into the recess beyond the short block and pull forward again.', recess, { step: 1, preview: 'forward' }),
       cue('Aim the cab between the ends of the stripe beside the long wall. Keep going until the trailer tail clears it.', exit, { step: 1, near: exitLane, heading: exitHeading, preview: 'forward' }),
+      ...recovery,
     ], [
       cue('The trailer must be all the way into the marked area first. Leave a gap between the cab and the far wall.', pocket, { step: 0, preview: 'forward' }),
       cue('Use the open side beyond the short block for a wide forward loop.', recess, {
@@ -217,6 +226,7 @@ function turnaround(art: Site, i: Variant): Layout {
       cue('Aim between the end marks and keep going until the trailer tail clears the stripe.', exit, {
         step: 1, near: exitLane, heading: exitHeading, preview: 'forward',
       }),
+      ...recovery,
     ])], view: { center: { x: 0, z: 5.0 }, size: 44 },
   }
 }
