@@ -157,7 +157,7 @@ button:disabled { cursor: default; opacity: .55; }
   padding: .75rem .85rem .7rem;
 }
 .class-card:hover { background: var(--petrol); }
-.class-card[aria-pressed="true"] { background: #17292f; border-color: var(--line); border-bottom-color: var(--class); }
+.class-card[aria-selected="true"] { background: #17292f; border-color: var(--line); border-bottom-color: var(--class); }
 .class-card--car { --class: var(--road); }
 .class-card--suv { --class: var(--mint); }
 .class-card--truck { --class: var(--contact); }
@@ -217,12 +217,13 @@ button:disabled { cursor: default; opacity: .55; }
 .family-row:last-child { border-bottom-color: transparent; }
 .family-row:focus-visible, .work-order:focus-visible { outline-offset: -3px; }
 .family-row:hover { background: #14272c; }
-.family-row[aria-pressed="true"] { background: #233332; color: var(--road); border-color: #b4b98a5e; border-radius: 4px; }
+.family-row[aria-selected="true"] { background: #233332; color: var(--road); border-color: #b4b98a5e; border-radius: 4px; }
 .family-number { color: #adcbc2; font-size: .78rem; font-weight: 720; font-variant-numeric: tabular-nums; }
 .family-name { font-size: .9rem; line-height: 1.25; font-weight: 660; }
 .family-state { font-size: .73rem; color: var(--muted); }
-.family-row[data-locked="true"]:not([aria-pressed="true"]) .family-name { color: #c0ccc8; }
+.family-row[data-locked="true"]:not([aria-selected="true"]) .family-name { color: #c0ccc8; }
 .family-detail { align-self: stretch; min-width: 0; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; padding: .2rem .25rem .35rem; }
+.family-detail:focus-visible { outline: 2px solid var(--road); outline-offset: -2px; }
 .family-heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .family-id { color: var(--muted); font-size: .77rem; white-space: nowrap; }
 .family-detail h2 { font: 740 clamp(2.05rem, 4.1vw, 3.7rem)/.98 var(--display); text-wrap: balance; }
@@ -532,6 +533,8 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   .title-menu .button { min-height: 36px; }
   .title-menu .button--primary { min-height: 42px; font-size: 1rem; }
   .title-foot { margin-top: .6rem; font-size: .66rem; }
+  .touch-input .title-content { padding-block: .7rem; }
+  .touch-input :is(.title-menu, .garage-head, .dialog-actions) .button { min-width: 44px; min-height: 44px; }
   .garage { --garage-padding: 1rem; gap: .6rem; padding-top: var(--edge-top); }
   .garage-head h1 { font-size: clamp(1.38rem, 4.55vw, 2.08rem); }
   .garage-head .button { min-height: 36px; padding: .42rem .68rem; }
@@ -590,11 +593,44 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   .options-grid { grid-template-columns: 1fr; }
 }
 
+@media (max-height: 340px) and (orientation: landscape) {
+  .touch-input .class-card { grid-template-rows: auto auto; gap: .06rem .28rem; }
+  .touch-input .class-card__name { grid-column: 1 / -1; }
+  .touch-input .class-card__portrait { grid-area: 2 / 2; }
+  .touch-input .family-detail h2 { font-size: 1.71rem; }
+  .touch-input .work-orders { margin-top: .35rem; }
+}
+
 @media (max-height: 280px) and (orientation: landscape) {
   .garage { gap: .42rem; }
   .garage-head h1 { font-size: 1.19rem; }
   .class-card { --portrait-width: 2.05rem; padding: .17rem .43rem; }
   .class-card__name { font-size: 1rem; }
+  .touch-input .title-content { padding-block: .46rem; }
+  .touch-input .wordmark { font-size: clamp(2.35rem, 17svh, 3.15rem); }
+  .touch-input .roadmark { margin-bottom: .36rem; }
+  .touch-input .title-copy { margin-top: .45rem; line-height: 1.4; }
+  .touch-input .title-menu { margin-top: .52rem; gap: .32rem; }
+  .touch-input .title-foot { display: none; }
+  .touch-input .family-row { grid-template-columns: 1.18rem minmax(0, 1fr) auto; gap: .27rem; padding-inline: .34rem; }
+  .touch-input .family-heading-row { gap: .55rem; }
+  .touch-input .family-detail h2 { font-size: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .touch-input .family-description {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .touch-input .work-order {
+    grid-template-columns: clamp(2.7rem, 11vw, 3.75rem) minmax(0, 1fr) auto;
+    gap: .36rem;
+    padding-inline: .4rem;
+  }
+  .touch-input .work-order__sign { display: none; }
+  .touch-input .work-order[aria-disabled="false"] .work-order__content small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 .dialog--replay {

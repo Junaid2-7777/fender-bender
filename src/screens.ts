@@ -60,10 +60,11 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
   const openFamilies = families.filter(item => !lockReason(item.variants[0], families, save)).length
   const modeLabels = (Object.keys(classInfo) as VehicleClass[]).map(key => {
     const info = classInfo[key]
+    const active = mode === key
     const jobs = all.filter(candidate => candidate.mode === key).flatMap(candidate => candidate.variants)
     const count = jobs.filter(job => save.done[job.id]).length
     const portrait = import.meta.env.BASE_URL + 'art/vehicle-' + key + '.webp'
-    return `<button type="button" class="class-card class-card--${key}" data-action="class" data-key="${key}" aria-pressed="${mode === key}" aria-label="${info.name}, ${count} of ${jobs.length} jobs complete" aria-describedby="class-note-${key}">
+    return `<button type="button" class="class-card class-card--${key}" data-action="class" data-key="${key}" id="vehicle-tab-${key}" role="tab" aria-selected="${active}" aria-controls="vehicle-panel" tabindex="${active ? 0 : -1}" aria-label="${info.name}, ${count} of ${jobs.length} jobs complete" aria-describedby="class-note-${key}">
       <span class="class-card__name">${info.name}</span>
       <span class="class-card__detail" id="class-note-${key}">${info.note}</span>
       <span class="class-card__progress">${count}/${jobs.length}</span>
@@ -73,7 +74,8 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
   const familyButtons = families.map((item, index) => {
     const done = item.variants.filter(variant => save.done[variant.id]).length
     const locked = !!lockReason(item.variants[0], families, save)
-    return `<button type="button" class="family-row" data-action="family" data-key="${safe(item.id)}" data-locked="${locked}" aria-pressed="${family.id === item.id}">
+    const active = family.id === item.id
+    return `<button type="button" class="family-row" data-action="family" data-key="${safe(item.id)}" data-locked="${locked}" id="maneuver-tab-${safe(item.id)}" role="tab" aria-selected="${active}" aria-controls="family-detail" tabindex="${active ? 0 : -1}">
       <span class="family-number">${String(index + 1).padStart(2, '0')}</span>
       <span class="family-name">${safe(item.title)}</span>
       <span class="family-state">${locked ? 'Locked' : `${done}/3`}</span>
@@ -103,13 +105,13 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
         <h1 id="garage-title">Choose a job</h1>
         <div class="garage-actions">${continueJob}${button('options', 'Options')}</div>
       </header>
-      <section class="class-strip" aria-label="Vehicle classes">${modeLabels}</section>
-      <div class="garage-body">
+      <div class="class-strip" role="tablist" aria-label="Vehicle classes">${modeLabels}</div>
+      <div class="garage-body" id="vehicle-panel" role="tabpanel" aria-labelledby="vehicle-tab-${mode}">
         <div class="family-browser">
-          <div class="family-browser__header"><h2>Maneuvers</h2><span>${openFamilies} of ${families.length} open</span></div>
-          <nav class="family-list" data-mode="${mode}" aria-label="Maneuvers">${familyButtons}</nav>
+          <div class="family-browser__header"><h2 id="maneuvers-heading">Maneuvers</h2><span>${openFamilies} of ${families.length} open</span></div>
+          <div class="family-list" data-mode="${mode}" role="tablist" aria-labelledby="maneuvers-heading" aria-orientation="vertical">${familyButtons}</div>
         </div>
-        <section class="family-detail" aria-labelledby="family-heading">
+        <section class="family-detail" id="family-detail" data-key="family-detail" role="tabpanel" aria-labelledby="maneuver-tab-${safe(family.id)}" tabindex="0">
           <div class="family-heading-row">
             <h2 id="family-heading">${safe(family.title)}</h2>
             <p class="mono family-id" aria-label="Job family ${safe(family.id)}">${safe(family.id)}</p>

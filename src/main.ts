@@ -104,14 +104,17 @@ function renderGarage(note = '', focus?: string): void {
   page.innerHTML = garage(activeClass, activeFamily, campaignFamilies, save, note)
   const list = page.querySelector<HTMLElement>('.family-list')!
   list.scrollTop = familyScroll[activeClass] ?? 0
-  const selected = list.querySelector<HTMLElement>('[aria-pressed="true"]')
-  if (selected && (selected.offsetTop < list.scrollTop || selected.offsetTop + selected.offsetHeight > list.scrollTop + list.clientHeight)) {
-    list.scrollTop = Math.max(0, selected.offsetTop - list.clientHeight + selected.offsetHeight)
+  const selected = list.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (selected) {
+    const top = selected.offsetTop
+    const bottom = top + selected.offsetHeight
+    if (top < list.scrollTop || selected.offsetHeight > list.clientHeight) list.scrollTop = top
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight
   }
   if (focus) {
     page.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true })
   } else if (wasGame) {
-    list.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
+    selected?.focus()
   } else {
     document.getElementById('garage-back')?.focus()
   }
@@ -475,7 +478,7 @@ function closeCurrentOverlay(): void {
 function activate(action: string, key = ''): void {
   switch (action) {
     case 'play':
-      renderGarage('', activeFamily || undefined)
+      renderGarage('', activeClass)
       break
     case 'home':
       renderHome(true)
@@ -579,6 +582,27 @@ app.addEventListener('click', event => {
   audio.unlock()
   audio.play('click')
   activate(node.dataset.action!, node.dataset.key)
+})
+
+page.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (!(event.target instanceof HTMLButtonElement) || event.target.getAttribute('role') !== 'tab') return
+  const tab = event.target
+  const list = tab.parentElement!
+  const vertical = list.getAttribute('aria-orientation') === 'vertical'
+  const previous = vertical ? 'ArrowUp' : 'ArrowLeft'
+  const next = vertical ? 'ArrowDown' : 'ArrowRight'
+  if (![previous, next, 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+
+  const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+  const current = tabs.indexOf(tab)
+  let index = current
+  if (event.key === 'Home') index = 0
+  else if (event.key === 'End') index = tabs.length - 1
+  else if (event.key === previous) index = (current - 1 + tabs.length) % tabs.length
+  else index = (current + 1) % tabs.length
+  if (index !== current) activate(tabs[index].dataset.action!, tabs[index].dataset.key)
 })
 
 function updateSetting(event: Event): void {
