@@ -43,6 +43,7 @@ let runAfterReset = false
 let resultMilestone = ''
 let runGeneration: string | undefined
 let focusBeforeDialog: HTMLElement | null = null
+let pressedDialogButton: HTMLButtonElement | null = null
 
 const touch = matchMedia('(any-pointer: coarse)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -575,9 +576,21 @@ function activate(action: string, key = ''): void {
   }
 }
 
+app.addEventListener('pointerdown', event => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]')
+  pressedDialogButton = button && dialog.contains(button) ? button : null
+}, { capture: true })
+
 app.addEventListener('click', event => {
   const node = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]')
   if (!node) return
+  // A release from a driving control can land on a dialog that opened during the hold.
+  const startedHere = node === pressedDialogButton
+  pressedDialogButton = null
+  if (dialog.contains(node) && event.isTrusted && event.detail > 0 && !startedHere) {
+    event.preventDefault()
+    return
+  }
   if (event.isTrusted) audio.unlock()
   audio.play('click')
   activate(node.dataset.action!, node.dataset.key)
