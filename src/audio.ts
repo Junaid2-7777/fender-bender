@@ -107,7 +107,7 @@ export class GameAudio {
       const strength = .48 + .125 * Math.min(impact?.impactSpeed ?? 1, 4)
       this.oneShot(clip, 'effects', strength)
     } else {
-      const volume = kind === 'click' ? .47 : .85
+      const volume = kind === 'finish' ? .85 : .47
       this.oneShot(kind, 'ui', volume)
     }
   }

@@ -33,6 +33,19 @@ function frame(width: number, length: number, thickness: number, altitude: numbe
   }
 }
 
+function dashedFrame(width: number, length: number, stroke: Stroke): void {
+  const across = Math.max(2, Math.ceil(width / .9))
+  const along = Math.max(2, Math.ceil(length / .9))
+  for (const side of [-1, 1]) {
+    for (let index = 0; index < across; index++) {
+      stroke((index + .5) * width / across - width / 2, side * length / 2, width / across * .56, .12, .035)
+    }
+    for (let index = 0; index < along; index++) {
+      stroke(side * width / 2, (index + .5) * length / along - length / 2, .12, length / along * .56, .035)
+    }
+  }
+}
+
 function bracket(width: number, length: number, size: number, stroke: Stroke): void {
   const thickness = .115
   const horizontal = Math.min(width * .34, size)
@@ -274,6 +287,7 @@ export class Marks {
     goals.forEach((goal, index) => {
       if (index < live) return
       const active = index === live
+      if (goal.kind === 'turn' && !active) return
       if (goal.kind === 'park') {
         this.parking(goal.zone, active, goal.trailerZone ? '1' : 'P', goal.yaw)
         if (goal.trailerZone) this.parking(goal.trailerZone, active, '2', goal.trailerYaw)
@@ -284,7 +298,13 @@ export class Marks {
       const group = inZone(goal.zone)
       this.goals.add(group)
       const ink = active ? this.paper : this.weakGoal
-      if (goal.kind === 'gate' && goal.method === 'visit') {
+      if (goal.kind === 'turn') {
+        dashedFrame(width, length, groupStroke(group, ink))
+        const direction = new Group()
+        direction.rotation.y = goal.yaw - (goal.zone.yaw ?? 0)
+        group.add(direction)
+        this.arrow(direction, 0, 1.2, ink)
+      } else if (goal.kind === 'gate' && goal.method === 'visit') {
         frame(width, length, 0.12, 0.028, groupStroke(group, ink))
         if (active) line(group, 0, 0, width, length, 0.023, this.wash)
       } else {

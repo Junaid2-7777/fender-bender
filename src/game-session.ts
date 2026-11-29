@@ -10,7 +10,8 @@ import type { ContactEvent, ReplayFrame, SweepSample } from './simulation'
 import { viewportIssue, type ViewportIssue } from './viewport'
 import { GameWorld } from './world/game-world'
 
-type SessionState = 'brief' | 'driving' | 'paused' | 'phase' | 'results' | 'replay' | 'restoring'
+type SessionState = 'brief' | 'driving' | 'paused' | 'phase' | 'results' | 'failed' | 'replay' | 'restoring'
+type ReplayReturn = 'paused' | 'results' | 'failed'
 type Quality = 'low' | 'medium' | 'high'
 type HoldAction = Exclude<keyof DrivingInput, 'precision'>
 
@@ -28,6 +29,20 @@ function sameInput(a: DrivingInput, b: DrivingInput): boolean {
     a.right === b.right && a.brake === b.brake && a.precision === b.precision
 }
 
+function blendAngle(from: number, to: number, amount: number): number {
+  const delta = to - from
+  return from + Math.atan2(Math.sin(delta), Math.cos(delta)) * amount
+}
+
+function blendPose(from: Pose, to: Pose, amount: number): Pose {
+  return {
+    x: from.x + (to.x - from.x) * amount,
+    z: from.z + (to.z - from.z) * amount,
+    yaw: blendAngle(from.yaw, to.yaw, amount),
+    trailerYaw: to.trailerYaw === undefined ? undefined : blendAngle(from.trailerYaw ?? from.yaw, to.trailerYaw, amount),
+  }
+}
+
 function frameAround(points: readonly Point[], padding: number): Rectangle {
   const minX = Math.min(...points.map(point => point.x))
   const maxX = Math.max(...points.map(point => point.x))
@@ -42,10 +57,12 @@ function replayArea(vehicle: VehicleSpec, contact: ContactEvent): Rectangle {
   return frameAround(points, 4.2)
 }
 
-function finishArea(simulation: DrivingSimulation): Rectangle {
+function outcomeArea(simulation: DrivingSimulation): Rectangle {
   const points = vehicleFootprints(simulation.scenario.vehicle, simulation.pose).flatMap(rectangleCorners)
   const goal = simulation.phase.goals.at(-1)
-  if (goal?.kind === 'park') {
+  if (simulation.failed && simulation.lastContact) {
+    points.push(simulation.lastContact.point)
+  } else if (goal?.kind === 'park') {
     points.push(...rectangleCorners(goal.zone))
     if (goal.trailerZone) points.push(...rectangleCorners(goal.trailerZone))
   }
@@ -74,6 +91,7 @@ export class GameSession {
   private replaySeek = false
   private time = 0
   private accumulator = 0
+  private previousPose?: Pose
   private lastDriveInput: DrivingInput = {}
   private overview = false
   private guideCue?: Cue
@@ -87,7 +105,7 @@ export class GameSession {
   private contactCount = 0
   private contactUntil = 0
   private showingContact = false
-  private replay?: ReplayPlayback & { frames: ReplayFrame[]; area: Rectangle; inset: number; returnTo: 'paused' | 'results'; lastFrameAt?: number }
+  private replay?: ReplayPlayback & { frames: ReplayFrame[]; area: Rectangle; inset: number; returnTo: ReplayReturn; lastFrameAt?: number }
   private resultArea?: Rectangle
   private perfElapsed = 0
   private perfFrames = 0
@@ -147,7 +165,7 @@ export class GameSession {
         button, action: button.dataset.hold as HoldAction,
       })),
       hudObstacles: host.querySelectorAll<HTMLElement>(
-        '.game-job, .game-actions .button, .objective-card, .guide, #coach-button, .contact, .drive-hud, .touch-steering, .touch-motion',
+        '.game-info, .game-actions .button, .guide, #coach-button, .contact, .drive-hud, .touch-steering, .touch-motion',
       ),
     }
     this.world = new GameWorld(get('#world'))
@@ -196,11 +214,11 @@ export class GameSession {
 
   refreshDock(): void {
     this.measureReplayInset()
-    if (this.state === 'results' && this.viewportHeight <= 420) this.invalidate()
+    if ((this.state === 'results' || this.state === 'failed') && this.viewportHeight <= 420) this.invalidate()
   }
 
   start(): void {
-    if (!this.ready || this.viewport || this.state === 'restoring') return
+    if (!this.ready || this.viewport || (this.state !== 'brief' && this.state !== 'phase' && this.state !== 'paused')) return
     if (this.world.contextLost) {
       this.interruptGraphics()
       return
@@ -282,14 +300,14 @@ export class GameSession {
   }
 
   playReplay(): void {
-    if ((this.state !== 'driving' && this.state !== 'paused' && this.state !== 'results') || !this.canReplay) return
+    if ((this.state !== 'driving' && this.state !== 'paused' && this.state !== 'results' && this.state !== 'failed') || !this.canReplay) return
     const contact = this.simulation.lastContact!
     const { frames } = contact
     const duration = Math.max(0, frames.at(-1)!.time - frames[0].time)
     this.replaySeek = true
     this.replay = {
       frames, duration, area: replayArea(this.scenario.vehicle, contact), inset: 0,
-      returnTo: this.state === 'results' ? 'results' : 'paused',
+      returnTo: this.state === 'driving' ? 'paused' : this.state,
       elapsed: this.settings.reducedMotion ? duration : 0, playing: !this.settings.reducedMotion && duration > 0,
     }
     this.setState('replay')
@@ -456,7 +474,7 @@ export class GameSession {
       this.replay = undefined
     }
     this.state = state
-    if (state !== 'results') this.resultArea = undefined
+    if (state !== 'results' && state !== 'failed') this.resultArea = undefined
     this.neutral()
     this.events.change()
     this.invalidate(true)
@@ -468,6 +486,7 @@ export class GameSession {
     this.simulation.halt()
     this.lastDriveInput = {}
     this.accumulator = 0
+    this.previousPose = undefined
     this.audio.drive(0, false)
   }
 
@@ -496,8 +515,11 @@ export class GameSession {
     this.time = now
     if (this.state === 'driving' && !this.viewport) this.updateDriving(dt, now)
     const pathDue = this.pathNeedsUpdate && now - this.lastPathAt >= 83
-    if (this.state !== 'restoring' && (this.needsRepaint || pathDue || this.replay?.playing)) {
-      this.draw(now)
+    const pose = this.simulation.pose
+    const previous = this.state === 'driving' && !this.viewport && this.simulation.speed && this.previousPose
+    const betweenSteps = previous && previous !== pose ? blendPose(previous, pose, this.accumulator / SIMULATION_DT) : undefined
+    if (this.state !== 'restoring' && (this.needsRepaint || pathDue || this.replay?.playing || betweenSteps)) {
+      this.draw(now, betweenSteps ?? pose)
       this.updateVehicleMarker()
       this.needsRepaint = false
     }
@@ -531,13 +553,15 @@ export class GameSession {
       this.overview = false
     }
     this.accumulator += dt
-    while (this.accumulator >= SIMULATION_DT) {
+    while (this.accumulator >= SIMULATION_DT && !sim.failed) {
       this.accumulator -= SIMULATION_DT
+      this.previousPose = sim.pose
       sim.step(input)
     }
     if (inputChanged || sim.pose !== pose || sim.steering !== steering || sim.stepIndex !== stepIndex || sim.speed !== speed ||
       sim.feedback?.message !== feedback) this.invalidate(true)
     if (sim.contactCount > this.contactCount) {
+      this.previousPose = undefined
       this.contactCount = sim.contactCount
       this.contactUntil = now + 4200
       this.audio.play('contact', sim.lastContact)
@@ -548,7 +572,10 @@ export class GameSession {
       this.showingContact = showingContact
       this.invalidate()
     }
-    if (sim.complete) {
+    if (sim.failed) {
+      this.audio.play('failure')
+      this.setState('failed')
+    } else if (sim.complete) {
       this.audio.play('finish')
       this.events.finish(this)
       this.setState('results')
@@ -559,7 +586,7 @@ export class GameSession {
       this.contactUntil = 0
       this.setState('phase')
     } else {
-      this.audio.drive(sim.speed, true, this.scenario.mode)
+      this.audio.drive(sim.speed, true, this.scenario.mode, !!input.brake)
       if (sim.speed !== 0) this.samplePerformance(dt)
     }
   }
@@ -578,7 +605,7 @@ export class GameSession {
     this.invalidate()
   }
 
-  private draw(now: number): void {
+  private draw(now: number, visiblePose: Pose): void {
     const sim = this.simulation
     if (this.hint && this.hint.step !== sim.stepIndex) this.hint = undefined
     this.guideCue = this.scenario.assistance === 'guided'
@@ -606,21 +633,21 @@ export class GameSession {
     const contact = sim.lastContact
     const feedback = sim.feedback
     const replayFrame = this.replayFrame(now)
-    const recentContact = this.state !== 'results' && contact?.phase === sim.phaseIndex && now < this.contactUntil
+    const recentContact = this.state !== 'results' && contact?.phase === sim.phaseIndex && (now < this.contactUntil || this.state === 'failed')
     const contactPoint = contact && (replayFrame || recentContact) ? contact.point : undefined
     const step = this.state === 'results' ? Math.min(sim.stepIndex, sim.phase.goals.length - 1) : sim.stepIndex
     const bayIssue = this.touched && !contactPoint && this.state === 'driving' && Math.abs(sim.speed) < .03 &&
-      feedback?.kind === 'outside-goal' ? feedback.point : undefined
+      (feedback?.kind === 'outside-goal' || feedback?.kind === 'turn-boundary') ? feedback.point : undefined
     this.updateGuide(cue, !!guided, followUp)
     this.updateHud(now)
     const compactHud = this.compactFramingDirty && this.state === 'driving' && !this.viewport && !this.overview
       ? this.host.classList.contains('compact-drive') ? this.hudObstacles() : []
       : undefined
     if (compactHud) this.compactFramingDirty = false
-    const frameResult = this.state === 'results' && !this.viewport && this.viewportHeight <= 420
-    const framingArea = frameResult ? (this.resultArea ??= finishArea(sim)) : this.replay?.area
+    const frameResult = (this.state === 'results' || this.state === 'failed') && !this.viewport && this.viewportHeight <= 420
+    const framingArea = frameResult ? (this.resultArea ??= outcomeArea(sim)) : this.replay?.area
     this.world.render({
-      pose: replayFrame?.pose ?? sim.pose, steering: replayFrame?.steering ?? sim.steering,
+      pose: replayFrame?.pose ?? visiblePose, steering: replayFrame?.steering ?? sim.steering,
       phase: replayFrame ? contact?.phase : sim.phaseIndex,
       step: replayFrame ? contact?.step : step,
       braking: replayFrame?.braking ?? !!this.lastDriveInput.brake,

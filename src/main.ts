@@ -15,7 +15,7 @@ import { viewportIssue, type ViewportIssue } from './viewport'
 type Overlay = 'options' | 'bindings' | 'credits' | 'controls' | 'confirm' | 'viewport' | 'game' | ''
 type Confirmation = 'restart' | 'leave' | 'reset' | 'checkpoint'
 type BlockedViewport = Exclude<ViewportIssue, ''>
-type DialogStyle = 'brief' | 'checkpoint' | 'result' | 'replay'
+type DialogStyle = 'brief' | 'checkpoint' | 'result' | 'failed' | 'replay'
 
 const app = document.querySelector<HTMLElement>('#app')!
 const page = document.createElement('div')
@@ -125,7 +125,7 @@ function renderGarage(note = '', focus?: string): void {
 function dialogContent(kind: Overlay, content: string, focusSelector = 'button', style?: DialogStyle): void {
   if (!dialog.open) focusBeforeDialog = document.activeElement as HTMLElement | null
   if (kind !== 'bindings') waitingForKey = undefined
-  dialog.className = style ? `dialog dialog--${style}` : 'dialog'
+  dialog.className = style ? `dialog dialog--${style}${style === 'failed' ? ' dialog--result' : ''}` : 'dialog'
   overlay = kind
   dialog.innerHTML = content
   if (!dialog.open) dialog.showModal()
@@ -174,7 +174,7 @@ function showControls(): void {
 
 function showCredits(): void {
   dialogContent('credits', panel('', 'Credits',
-    '<p>Built by Junaid.</p><p>The title diorama and the driving scenes use the same original Blender models. The score and sound effects were made for the game.</p><p>Made with Three.js and Vite. Typeset in Barlow Condensed and DM Sans.</p><p><a href="https://github.com/Junaid2-7777/fender-bender" target="_blank" rel="noopener">View the source on GitHub ↗</a></p>',
+    `<p>Built by Junaid. The title diorama and courses share original Blender models.</p><p>Made with Three.js and Vite. Typeset in Barlow Condensed and DM Sans.</p><p><a href="${import.meta.env.BASE_URL}licenses/audio.txt" target="_blank" rel="noopener">Audio credits ↗</a> · <a href="https://github.com/Junaid2-7777/fender-bender" target="_blank" rel="noopener">Source on GitHub ↗</a></p>`,
     button('close', 'Back to menu', { primary: true })))
 }
 
@@ -370,7 +370,7 @@ function showGameDialog(focusSelector?: string): void {
   const sim = game.simulation
   const meta = game.scenario
   const tag = `${meta.id} · ${assistanceInfo[meta.assistance].title}`
-  if (game.viewport && game.state !== 'results' && game.state !== 'restoring') {
+  if (game.viewport && game.state !== 'results' && game.state !== 'failed' && game.state !== 'restoring') {
     showViewportDialog(game.viewport, undefined, focusSelector)
   } else if (game.state === 'driving') {
     closeDialog(false)
@@ -380,7 +380,8 @@ function showGameDialog(focusSelector?: string): void {
     const firstRun = meta.assistance === 'guided'
       && !familiesFor(meta.mode).some(family => family.variants.some(variant => save.done[variant.id]))
     const introduction = firstRun ? drivingControls(save.settings, isTouch) : ''
-    dialogContent('game', panel(tag, meta.place, `<p>${safe(meta.objective)}</p>${introduction}`,
+    const rule = meta.assistance === 'guided' ? '' : '<span class="brief-rule">Contact ends this run.</span>'
+    dialogContent('game', panel(tag, meta.place, `<p>${safe(meta.objective)}${rule}</p>${introduction}`,
       button('start-drive', 'Start driving', { primary: true }) + button('level-select', 'Level select')),
     'button', 'brief')
   } else if (game.state === 'phase') {
@@ -388,10 +389,16 @@ function showGameDialog(focusSelector?: string): void {
     dialogContent('game', panel(part, sim.phase.label, `<p>${safe(game.goalLabel)}</p>`,
       button('start-drive', 'Continue driving', { primary: true }) + button('level-select', 'Level select')),
     focusSelector ?? '#dialog-title', 'checkpoint')
+  } else if (game.state === 'failed') {
+    const replay = game.canReplay ? button('replay', 'Replay contact') : ''
+    const focus = replay && dialog.classList.contains('dialog--replay') ? '[data-action="replay"]' : '#dialog-title'
+    dialogContent('game', panel(`${meta.id} · ${meta.place}`, 'Fender bent',
+      `<p class="result-contact">${safe(sim.lastContact?.message ?? 'The vehicle made contact')}.</p>`,
+      button('retry', 'Retry job', { primary: true }) + replay + button('level-select', 'Level select')), focus, 'failed')
   } else if (game.state === 'results') {
     const { nextVariant, nextFamily } = upcoming(meta)
     const next = !resultMilestone && nextVariant ? button('next-variant', `Next job · ${assistanceInfo[nextVariant.assistance].title}`, { primary: true }) : ''
-    const family = !resultMilestone && nextFamily ? button('next-family', 'Next maneuver', { primary: !nextVariant }) : ''
+    const family = !resultMilestone && !nextVariant && nextFamily ? button('next-family', 'Next maneuver', { primary: true }) : ''
     const record = `<dl class="result-stats${sim.clean ? ' result-stats--clean' : ''}"><div><dt>Contacts</dt><dd>${sim.contactCount}</dd></div>${meta.assistance === 'hint' ? `<div><dt>Hints requested</dt><dd>${sim.hintCount}</dd></div>` : ''}</dl>`
     const retry = lockReason(meta, familiesFor(meta.mode), save) ? '' : button('retry', 'Retry')
     const replay = game.canReplay ? button('replay', 'Replay contact') : ''

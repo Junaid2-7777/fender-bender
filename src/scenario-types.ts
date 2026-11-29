@@ -82,7 +82,16 @@ export interface EntryGoal {
   facing: 'forward' | 'reverse'
 }
 
-export type Goal = ParkGoal | GateGoal | EntryGoal
+export interface TurnGoal {
+  kind: 'turn'
+  label: string
+  zone: Rectangle
+  yaw: number
+  tolerance: number
+  trailerTolerance?: number
+}
+
+export type Goal = ParkGoal | GateGoal | EntryGoal | TurnGoal
 
 export type CueRecovery = 'wrong-entry' | 'missed-gate' | 'keep-clear' | 'heading' | 'articulation'
 

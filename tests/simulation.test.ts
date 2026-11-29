@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DrivingSimulation, rectangleCorners, rectanglesOverlap, vehicleFootprints } from '../src/simulation'
+import { DrivingSimulation, pointInRectangle, rectangleCorners, rectanglesOverlap, vehicleFootprints } from '../src/simulation'
 import type { Goal, Scenario, VehicleSpec } from '../src/scenario-types'
 
 const car: VehicleSpec = {
@@ -102,6 +102,68 @@ test('stops before colliding, preserves replay poses, and permits a fresh contac
   assert.equal(sim.lastContact?.obstacleStyle, 'wall')
   sim.step({ forward: true }, 1.5)
   assert.equal(sim.contactCount, 2)
+})
+
+test('ends On Demand and Solo attempts at the first collision until a full retry', () => {
+  const obstacle = { id: 'wall', style: 'wall' as const, x: 0, z: 4.1, width: 6, length: 0.2 }
+  for (const assistance of ['hint', 'solo'] as const) {
+    const sim = new DrivingSimulation(makeScenario({ assistance, obstacles: [obstacle] }))
+    sim.step({ forward: true }, 3)
+    const stopped = { ...sim.pose }
+    assert.equal(sim.failed, true)
+    assert.equal(sim.complete, false)
+    assert.equal(sim.speed, 0)
+    assert.equal(sim.contactCount, 1)
+    assert.equal(sim.lastContact?.obstacleId, 'wall')
+    sim.step({ reverse: true }, 3)
+    sim.step({ forward: true }, 3)
+    assert.deepEqual(sim.pose, stopped)
+    assert.equal(sim.contactCount, 1)
+    assert.equal(sim.restartCheckpoint(), false)
+    sim.restart()
+    assert.equal(sim.failed, false)
+    assert.equal(sim.contactCount, 0)
+    assert.equal(sim.lastContact, undefined)
+    assert.deepEqual(sim.pose, sim.scenario.spawn)
+  }
+})
+
+test('holds the full car inside an entered turnaround until it faces the exit', () => {
+  const zone = { x: 0, z: 0, width: 24, length: 18 }
+  const goals: Goal[] = [
+    { kind: 'gate', label: 'Enter', method: 'visit', zone },
+    { kind: 'turn', label: 'Turn around', zone, yaw: Math.PI, tolerance: 0.18 },
+    { ...finish, zone: { ...finish.zone, z: -15, yaw: Math.PI } },
+  ]
+  const sim = new DrivingSimulation(makeScenario({
+    assistance: 'solo', spawn: { x: -4, z: -12, yaw: 0 }, phases: [{ label: 'Turnaround', goals, cues: [], hints: [] }],
+  }))
+  sim.step({ forward: true }, 8)
+  assert.equal(sim.goal, goals[1])
+  assert.equal(sim.feedback?.kind, 'turn-boundary')
+  assert.equal(sim.contactCount, 0)
+  assert.equal(sim.failed, false)
+  assert.ok(rectangleCorners(vehicleFootprints(car, sim.pose)[0]).every(corner => pointInRectangle(zone, corner)))
+  sim.step({ reverse: true }, 2)
+  sim.step({ brake: true, left: true }, 1)
+  for (let frame = 0; frame < 750 && sim.goal === goals[1]; frame++) sim.step({ forward: true, left: true, precision: true })
+  assert.equal(sim.goal, goals[2])
+  sim.step({ forward: true }, 8)
+  assert.equal(sim.complete, true)
+  assert.equal(sim.contactCount, 0)
+})
+
+test('waits for the trailer to align before releasing the turnaround boundary', () => {
+  const zone = { x: 0, z: 0, width: 24, length: 24 }
+  const turn: Goal = { kind: 'turn', label: 'Align cab and trailer', zone, yaw: 0, tolerance: 0.2, trailerTolerance: 0.24 }
+  const sim = new DrivingSimulation(makeScenario({
+    vehicle: truck, spawn: { x: 0, z: -1, yaw: 0, trailerYaw: 0.6 }, phases: [{ label: 'Turnaround', goals: [turn, finish], cues: [], hints: [] }],
+  }))
+  sim.step({ brake: true }, 0.2)
+  assert.equal(sim.goal, turn)
+  for (let frame = 0; frame < 400 && sim.goal === turn; frame++) sim.step({ forward: true, precision: true })
+  assert.equal(sim.goal, finish)
+  assert.equal(sim.contactCount, 0)
 })
 
 test('marks the corner that actually hits a curb, rather than the vehicle centerline', () => {

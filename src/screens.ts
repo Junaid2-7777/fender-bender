@@ -9,10 +9,10 @@ export const classInfo = {
   truck: { name: 'Truck + trailer', note: 'Reverse and place a trailer', detail: 'Put two bodies exactly where they need to go.' },
 } as const
 
-export const assistanceInfo: Record<Assistance, { title: string; note: string; letter: string }> = {
-  guided: { title: 'Guided', note: 'Live coaching', letter: 'A' },
-  hint: { title: 'On Demand', note: 'Hints at your request', letter: 'B' },
-  solo: { title: 'Solo', note: 'Drive independently', letter: 'C' },
+export const assistanceInfo: Record<Assistance, { title: string; note: string; level: number }> = {
+  guided: { title: 'Guided', note: 'Live coaching. Recover from bumps.', level: 1 },
+  hint: { title: 'On Demand', note: 'Hints on request. Contact ends the run.', level: 2 },
+  solo: { title: 'Solo', note: 'Drive independently. Contact ends the run.', level: 3 },
 }
 
 const escaped: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -60,7 +60,7 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
     const jobs = all.filter(candidate => candidate.mode === key).flatMap(candidate => candidate.variants)
     const count = jobs.filter(job => save.done[job.id]).length
     const portrait = import.meta.env.BASE_URL + 'art/vehicle-' + key + '.webp'
-    return `<button type="button" class="class-card class-card--${key}" data-action="class" data-key="${key}" id="vehicle-tab-${key}" role="tab" aria-selected="${active}" aria-controls="vehicle-panel" tabindex="${active ? 0 : -1}" aria-label="${info.name}, ${count} of ${jobs.length} jobs complete" aria-describedby="class-note-${key}">
+    return `<button type="button" class="class-card" data-action="class" data-key="${key}" id="vehicle-tab-${key}" role="tab" aria-selected="${active}" aria-controls="vehicle-panel" tabindex="${active ? 0 : -1}" aria-label="${info.name}, ${count} of ${jobs.length} jobs complete" aria-describedby="class-note-${key}">
       <span class="class-card__name">${info.name}</span>
       <span class="class-card__detail" id="class-note-${key}">${info.note}</span>
       <span class="class-card__progress">${count}/${jobs.length}</span>
@@ -83,12 +83,12 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
     const progress = result?.clean ? 'Clean' : result ? 'Complete' : why ? 'Locked' : 'Play'
     const preview = import.meta.env.BASE_URL + 'art/jobs/' + item.id.toLowerCase() + '.webp'
     const label = `${info.title}, ${item.place}${why ? `. ${why}` : result ? `. ${progress}, replay job` : ''}`
-    return `<button type="button" class="work-order theme-${item.theme}" data-action="scenario" data-key="${safe(item.id)}" data-progress="${progress.toLowerCase()}" aria-disabled="${!!why}" aria-label="${safe(label)}">
-      <span class="work-order__sign" aria-hidden="true">${info.letter}</span>
+    return `<button type="button" class="work-order" data-action="scenario" data-key="${safe(item.id)}" data-progress="${progress.toLowerCase()}" aria-disabled="${!!why}" aria-label="${safe(label)}">
       <img class="work-order__preview" src="${safe(preview)}" width="360" height="203" loading="lazy" decoding="async" alt="">
       <span class="work-order__content">
+        <span class="work-order__mode"><span class="work-order__index" aria-hidden="true">${info.level}</span>${info.title}</span>
         <strong>${safe(item.place || item.title)}</strong>
-        <small>${info.title}${why ? ` · ${safe(why)}` : `<span class="work-order__note"> · ${info.note}</span>`}</small>
+        <small${why ? '' : ' class="work-order__note"'}>${safe(why || info.note)}</small>
       </span>
       <span class="work-order__state">${progress}${why || result ? '' : '<i class="action-chevron" aria-hidden="true"></i>'}</span>
     </button>`
@@ -209,18 +209,19 @@ export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
       <div id="world"></div>
       <span id="vehicle-marker" class="vehicle-marker" aria-hidden="true" hidden>You</span>
       <header class="game-header">
-        <div class="game-job"><span class="job-id">${safe(scenario.id)}</span><div><strong>${safe(scenario.place)}</strong><small>${assist.title} · ${classInfo[scenario.mode].name}</small></div></div>
+        <div class="game-info">
+          <div class="game-job"><strong>${safe(scenario.place)}</strong><small>${assist.title} · ${classInfo[scenario.mode].name}</small></div>
+          <div class="objective-card">
+            <div class="objective-line"><p id="hud-goal">${safe(scenario.objective)}</p><span id="hud-step"></span></div>
+            <p id="hud-status" role="status"></p>
+          </div>
+        </div>
         <div class="game-actions">
           ${scenario.assistance === 'hint' ? button('hint', '<span class="bulb" aria-hidden="true"></span><span class="hint-label">Hint</span>', { id: 'hint-button', extra: 'aria-label="Hint" aria-pressed="false"' }) : ''}
           ${button('overview', 'Overview', { id: 'overview-button', extra: 'aria-pressed="false"' })}
           ${button('pause', 'Pause', { id: 'pause-button' })}
         </div>
       </header>
-      <div class="objective-card">
-        <div class="objective-line"><span class="objective-tag">Objective</span><span id="hud-step"></span></div>
-        <p id="hud-goal">${safe(scenario.objective)}</p>
-        <p id="hud-status" role="status"></p>
-      </div>
       <aside id="guide" class="guide" hidden aria-label="Driving guidance">
         <div><strong id="guide-title"></strong><button id="guide-dismiss" type="button" data-action="dismiss-guide" aria-label="Hide guidance">×</button></div>
         <p id="guide-copy" aria-live="polite"></p>

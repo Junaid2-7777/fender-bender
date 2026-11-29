@@ -58,7 +58,7 @@ export interface ContactEvent {
 }
 
 export interface SimulationFeedback {
-  kind: 'contact' | 'articulation' | 'wrong-entry' | 'missed-gate' | 'outside-goal' | 'heading' | 'keep-clear' | 'inside-goal' | 'settling' | 'phase-blocked' | 'direction-conflict'
+  kind: 'contact' | 'articulation' | 'wrong-entry' | 'missed-gate' | 'outside-goal' | 'heading' | 'keep-clear' | 'inside-goal' | 'settling' | 'phase-blocked' | 'direction-conflict' | 'turn-boundary'
   message: string
   point?: Point
   part?: VehiclePart
@@ -338,6 +338,7 @@ export class DrivingSimulation {
   hintCount = 0
   lastContact: ContactEvent | undefined
   complete = false
+  failed = false
   needsPhaseResume = false
   obstacles: Obstacle[]
 
@@ -386,11 +387,11 @@ export class DrivingSimulation {
   }
 
   step(input: DriveInput, seconds = SIMULATION_DT): void {
-    if (this.complete || this.needsPhaseResume || !Number.isFinite(seconds) || seconds <= 0) return
+    if (this.complete || this.failed || this.needsPhaseResume || !Number.isFinite(seconds) || seconds <= 0) return
     const duration = Math.min(seconds, 10)
     const steps = Math.ceil(duration / MAX_SUBSTEP)
     const elapsed = duration / steps
-    for (let i = 0; i < steps && !this.complete && !this.needsPhaseResume; i++) {
+    for (let i = 0; i < steps && !this.complete && !this.failed && !this.needsPhaseResume; i++) {
       this.tick(input, elapsed)
     }
   }
@@ -403,7 +404,7 @@ export class DrivingSimulation {
   }
 
   recordHint(): void {
-    if (!this.complete && !this.needsPhaseResume && this.scenario.assistance === 'hint') this.hintCount++
+    if (!this.complete && !this.failed && !this.needsPhaseResume && this.scenario.assistance === 'hint') this.hintCount++
   }
 
   restart(): void {
@@ -416,7 +417,7 @@ export class DrivingSimulation {
   }
 
   restartCheckpoint(): boolean {
-    if (!this.checkpoint) return false
+    if (!this.checkpoint || this.failed) return false
     this.resetAttemptPosition(this.checkpoint.phaseIndex, this.checkpoint.pose)
     return true
   }
@@ -435,7 +436,7 @@ export class DrivingSimulation {
     const direction = driveDirection(preview)
     const target = input ? steeringAxis(input) * vehicle.maxSteer : this.steering
     const samples: SweepSample[] = [{ pose: { ...this.pose }, bodies: vehicleFootprints(vehicle, this.pose) }]
-    if (!direction || preview.brake || !Number.isFinite(seconds) || seconds <= 0
+    if (this.failed || !direction || preview.brake || !Number.isFinite(seconds) || seconds <= 0
       || (input && (this.directionConflict || direction === this.blockedDirection))) return samples
 
     let pose = this.pose
@@ -450,7 +451,7 @@ export class DrivingSimulation {
       speed = nextSpeed(vehicle, speed, direction, preview, elapsed)
       const nextPose = advancePose(vehicle, pose, steering, (previousSpeed + speed) / 2 * elapsed)
       const bodies = vehicleFootprints(vehicle, nextPose)
-      if (this.findCollision(bodies) || this.exceedsHitchLimit(pose, nextPose)) {
+      if (this.findCollision(bodies) || this.exceedsHitchLimit(pose, nextPose) || this.outsideTurn(bodies)) {
         if (i > 1 && (i - 1) % 12 !== 0) samples.push({ pose, bodies: vehicleFootprints(vehicle, pose) })
         break
       }
@@ -480,6 +481,7 @@ export class DrivingSimulation {
       this.headingDirection = Math.sign(distance)
       this.move(distance)
     }
+    if (this.failed) return
     const bodies = vehicleFootprints(vehicle, this.pose)
     this.releaseSeparatedContacts(bodies)
     this.updateGoal(bodies, elapsed, direction !== 0 && !input.brake)
@@ -490,9 +492,11 @@ export class DrivingSimulation {
     const vehicle = this.scenario.vehicle
     const previous = this.pose
     const proposed = advancePose(vehicle, previous, this.steering, distance)
-    const collision = this.findCollision(vehicleFootprints(vehicle, proposed))
+    const proposedBodies = vehicleFootprints(vehicle, proposed)
+    const collision = this.findCollision(proposedBodies)
     const articulation = this.exceedsHitchLimit(previous, proposed)
-    if (!collision && !articulation) {
+    const turnBoundary = this.outsideTurn(proposedBodies)
+    if (!collision && !articulation && !turnBoundary) {
       this.pose = proposed
       return
     }
@@ -502,15 +506,19 @@ export class DrivingSimulation {
     let blocked = 1
     let hit = collision
     let hitchStopped = articulation
+    let turnStopped = turnBoundary
     for (let i = 0; i < 12; i++) {
       const fraction = (clear + blocked) / 2
       const candidate = advancePose(vehicle, previous, this.steering, distance * fraction)
-      const candidateHit = this.findCollision(vehicleFootprints(vehicle, candidate))
+      const bodies = vehicleFootprints(vehicle, candidate)
+      const candidateHit = this.findCollision(bodies)
       const candidateArticulation = this.exceedsHitchLimit(previous, candidate)
-      if (candidateHit || candidateArticulation) {
+      const candidateTurn = this.outsideTurn(bodies)
+      if (candidateHit || candidateArticulation || candidateTurn) {
         blocked = fraction
         hit = candidateHit
         hitchStopped = candidateArticulation
+        turnStopped = candidateTurn
       } else {
         clear = fraction
         this.pose = candidate
@@ -529,6 +537,20 @@ export class DrivingSimulation {
       }, impactSpeed)
     } else if (hitchStopped) {
       this.notice = { feedback: { kind: 'articulation', message: 'Hitch angle limit', part: 'trailer' }, until: this.elapsed + 1.35 }
+    } else if (turnStopped) {
+      this.notice = {
+        feedback: { kind: 'turn-boundary', message: 'Finish turning inside the marked area', point: turnStopped },
+        until: this.elapsed + 1.35,
+      }
+    }
+  }
+
+  private outsideTurn(bodies: BodyFootprint[]): Point | undefined {
+    const goal = this.goal
+    if (goal?.kind !== 'turn') return
+    for (const body of bodies) {
+      const corner = rectangleCorners(body).find(point => !pointInRectangle(goal.zone, point))
+      if (corner) return corner
     }
   }
 
@@ -583,6 +605,7 @@ export class DrivingSimulation {
       part: contact.part, point: contact.point, time: frame.time, phase: this.phaseIndex, step: this.stepIndex,
       pose: frame.pose, frames: [...this.history, frame],
     }
+    this.failed = this.scenario.assistance !== 'guided'
   }
 
   private updateGoal(bodies: BodyFootprint[], elapsed: number, driving: boolean): void {
@@ -616,6 +639,15 @@ export class DrivingSimulation {
 
     if (goal.kind === 'gate' && goal.method === 'visit') {
       if (bodies.every(body => inside(goal.zone, body))) this.finishGoal(goal)
+      return
+    }
+    if (goal.kind === 'turn') {
+      const [body, trailer] = bodies
+      if (Math.abs(angleDifference(body.yaw, goal.yaw)) <= goal.tolerance &&
+        (!trailer || Math.abs(angleDifference(trailer.yaw, goal.yaw)) <= (goal.trailerTolerance ?? goal.tolerance))) {
+        if (this.notice?.feedback.kind === 'turn-boundary') this.notice = undefined
+        this.finishGoal(goal)
+      }
       return
     }
     this.updateGate(goal, bodies)
@@ -736,6 +768,7 @@ export class DrivingSimulation {
     this.phaseIndex = phaseIndex
     this.stepIndex = 0
     this.complete = false
+    this.failed = false
     this.needsPhaseResume = false
     this.headingDirection = 1
     this.blockedDirection = 0
