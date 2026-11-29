@@ -506,7 +506,7 @@ export class SceneArt {
       meshes.push(batch)
       candidates.forEach((mesh) => mesh.removeFromParent())
     }
-    group.add(...meshes)
+    if (meshes.length) group.add(...meshes)
   }
 
   dispose(): void {
