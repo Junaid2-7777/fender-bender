@@ -72,6 +72,7 @@ interface SceneScope {
 }
 
 const orbit = new Vector3(cameraOffset.x, cameraOffset.y, cameraOffset.z).normalize()
+const overhead = new Vector3(cameraOffset.x, 3.1, cameraOffset.z).normalize()
 const defaultCameraCenter = new Vector3()
 const modelKinds = {
   car: ['hatch', 'liftback', 'sedan', 'coupe', 'wagon', 'van', 'sport', 'kei'],
@@ -215,9 +216,9 @@ export class GameWorld {
   private frameCamera(): void {
     const scenario = this.scope?.scenario
     const bounds = scenario?.bounds
-    const center = scenario?.view?.center ?? bounds
+    const center = this.overview ? bounds : scenario?.view?.center ?? bounds
     const target = center ? new Vector3(center.x, 0, center.z) : defaultCameraCenter
-    this.camera.position.copy(target).addScaledVector(orbit, 47)
+    this.camera.position.copy(target).addScaledVector(this.overview ? overhead : orbit, 47)
     this.camera.lookAt(target)
     this.camera.updateMatrixWorld()
     let size = scenario?.view?.size ?? 22
@@ -235,7 +236,7 @@ export class GameWorld {
         }
       }
       const fit = Math.max((max.x + 0.42) * 2 / this.aspect, (max.y + 0.38) * 2)
-      size = Math.max(size, fit * (this.overview ? 1.20 : 0.94))
+      size = Math.max(size, fit * (this.overview ? 1.10 : 0.94))
     }
     this.camera.left = -size * this.aspect / 2
     this.camera.right = size * this.aspect / 2
