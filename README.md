@@ -1,52 +1,64 @@
 # Fender Bender
 
-Fender Bender is a 3D browser game about getting vehicles into tight spaces and getting them back out. You might park a compact car at the start of a shift, then come back to find a delivery van blocking the route you used to get in.
+Fender Bender is a 3D parking game for the browser. Fit a hatchback between two parked cars, turn an SUV around in a walled yard, or reverse an articulated truck into a loading bay. Each job is a small, playable diorama with its own vehicles, sight lines, and obstacles.
 
-## Play locally
+![Fender Bender’s scale-model street and parked cars](public/art/cover-diorama.webp)
 
-Requires Node.js 22.12+ and a browser with WebGL 2. In the repository directory, run:
+## Play
+
+Install Node.js 22.12 or newer and open the project in a browser with WebGL 2.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Select **Play**, choose **Car**, **SUV**, or **Truck + trailer**, and start any maneuver's **Guided** job. Finish Guided to open **On Demand**, then finish On Demand to open **Solo** for that maneuver. The campaign contains 90 playable jobs. Progress and options are saved in the current browser.
+Open the local address Vite prints. Pick **Play**, then choose **Car**, **SUV**, or **Truck + trailer**. There are 10 maneuvers per vehicle class and three jobs per maneuver, for 90 jobs in total. You can start any maneuver immediately. Each job loads only the models it uses. Progress and options stay in the current browser.
 
-Run `npm test` for the simulation and campaign checks. Run `npm run build` and `npm run preview` to verify the production build. The `dist/` directory can be served by a static web host.
+- **1 · Guided.** The coach walks you through the maneuver. If you hit something, you can back away and carry on.
+- **2 · On Demand.** Play a tighter layout and use **Hint** if you get stuck. A collision ends the run.
+- **3 · Solo.** Take on the tightest layout with the objective and road markings. A collision ends the run.
 
-Vehicle GLBs in `public/models/` were made in Blender. Regenerate them with `blender -b -t 2 --python tools/generate-models.py`. Production builds include losslessly compressed models for on-demand loading and the original GLBs for browser fallback. The garage portraits use the same vehicles and can be regenerated with `blender -b --python tools/render-vehicle-portraits.py`. Use `node tools/render-job-previews.mjs` to recapture the playable courses. [Third-party licenses](public/licenses)
+Parking counts once you stop fully inside the marked bay. Exits count once the whole vehicle clears the stripe. In a turnaround, bring the whole vehicle into the marked area, turn within its boundary, and leave facing the exit. With a trailer, both the cab and the trailer have to make it through.
 
-## Design documentation
+```mermaid
+flowchart TD
+    Garage["Garage · choose any of 30 maneuvers"] --> A["Guided"]
+    A -->|Finish Guided| B["On Demand"]
+    B -->|Finish On Demand| C["Solo"]
+    C -->|Finish Solo| Result["Review result · return to the garage or choose the next maneuver"]
+    A -->|Collision| Recover["Stop, review the contact, and carry on"]
+    Recover --> A
+    B -->|Collision| Failure["Fender bent · review contact or retry the same job"]
+    C -->|Collision| Failure
+    Failure -->|Choose a different job| Garage
+```
 
-- [Game design and roadmap](docs/game-design.md) covers menus, controls, camera, landscape play, assistance, and progression.
-- [Art and production design](docs/production-design.md) covers the medium-poly visual style, level-specific loading, graphics settings, and handheld performance targets.
-- [Car](docs/levels-car.md), [SUV](docs/levels-suv.md), and [Truck + trailer](docs/levels-truck.md) each have ten maneuver families and 30 scenarios across Guided, On Demand, and Solo.
-- [Parallel-parking scenario catalog](docs/parallel-parking.md) collects 48 additional briefs and links to video references for entry, recovery, departure, and articulated staging.
+## Controls
 
-## Three modes
+- **Menus.** Move with the arrow keys, select with **Enter**, and go back with **Esc**. In the garage, **←/→** changes vehicle class and **↑/↓** moves through maneuvers. **Tab** also reaches buttons and settings.
+- **Driving.** Use **←/→** or **A/D** to steer and **↑/↓** or **W/S** to drive or reverse. **Space** brakes, **Shift** holds precision speed, **Esc** pauses, and **H** requests an On Demand hint. You can change driving keys in Options.
+- **Touch.** Turn your device sideways. Hold a steering arrow and either **D** or **R**, hold **Stop** to brake, and tap **Slow** to toggle precision speed. The pads can swap sides in Options. Rotating during a job pauses the run.
+- **Cameras and replay.** While stopped, use **Overview** to read the whole lot. Contact replay shows the approach and the point of impact. Find it in Pause during Guided or on the outcome screen after a collision.
 
-| Mode | What you practise | Example job |
-| --- | --- | --- |
-| **Car** | Setting up a turn, reversing into a bay, and making a second pass when you need it. | Parallel park, then get the car out after the gaps in front and behind have shrunk. |
-| **SUV** | Judging the space needed by a wider, longer vehicle and watching its front end swing. | Back out of a narrow bay beside a pillar without clipping it. |
-| **Truck + trailer** | Managing the angle at the hitch and leaving room for the trailer as it turns. | Back into a loading bay, or get the entire rig out of an awkward dead end. |
+## How the code fits together
 
-## How it plays
+- `src/campaign/` defines jobs, phases, obstacles, coaching, and any layout changes when you return to a parked vehicle. The catalog loads the chosen vehicle class on demand.
+- `src/simulation.ts` is the source of truth for movement, contact, and objectives. The same footprint checks cover a compact car, a wider SUV, and both bodies of an articulated truck.
+- `src/game-session.ts` connects keyboard and touch input, the fixed 60 Hz simulation, and interpolated rendering. `src/world/` builds the active Three.js scene from the job and shares its footprint data with the painted marks and camera.
+- `src/main.ts` and `src/screens.ts` own the garage and dialogs. `src/progress.ts` and `src/settings.ts` store progress and preferences. `src/audio.ts` plays recorded engines, road noise, controls, and contacts.
 
-- Steer, move forward or reverse, and stop. Use the same core controls in all three modes.
-- Drive through garages, side streets, and loading areas. While stopped, select **Overview** to check the shape of the lot from above. Moving returns you to the driving camera.
-- Parking jobs end when the vehicle is stopped inside the marked bay. Exit jobs end when the entire vehicle, including the trailer if attached, clears the exit.
-- Guided jobs coach you through each step. On Demand jobs offer a hint when you ask, and a second request in the same position can reveal the next move. Solo jobs leave the route to you.
-- A contact replay shows the corner that hit and the two seconds before impact. Find it in Pause and after finishing a job with contact.
-- Pulling forward and trying again is part of the challenge. The priority is getting through cleanly, not beating a clock.
+```sh
+npm test         # Simulation, progression, layout checks, and clean routes through all 90 jobs
+npm run build    # Type-check and build the static site into dist/
+npm run preview  # Open the production build locally
+```
 
-## Screen and controls
+Models under `public/models/` were made in Blender. Use `blender -b -t 2 --python tools/generate-models.py` to rebuild them and `blender -b --python tools/render-vehicle-portraits.py` to refresh the garage portraits. `node tools/render-job-previews.mjs` recaptures the course thumbnails in Chrome. You can pass job IDs such as `C07-B C09-A` to update selected images. The production build includes losslessly compressed models and the original GLBs as a fallback.
 
-Gameplay runs in landscape. On a phone or tablet, turn sideways to load a job. Rotating during a run clears the controls and pauses the attempt until you resume.
+## Design and credits
 
-- **Menus.** Use the arrow keys to move, **Enter** to select, and **Esc** to go back. In the garage, **←/→** changes vehicles and **↑/↓** changes maneuvers. **Enter** moves from the vehicle to its maneuvers and then to the jobs. **Tab** also reaches the buttons and form controls.
-- **Keyboard driving.** By default, use **←/→** or **A/D** to steer, **↑/↓** or **W/S** to drive or reverse, and **Space** to brake. Hold **Shift** to crawl. **H** requests a hint in On Demand, and **Esc** pauses. Customize driving bindings in Options.
-- **Touch.** Hold an arrow to steer and hold **D** or **R** with your other thumb. Tap **Slow** to toggle precision speed. Hold **Stop** to brake. You can swap the pads in Options.
-
-The game practises spatial judgment at low speeds. It is not a substitute for real-world driving instruction.
+- [Game design and roadmap](docs/game-design.md), [visual direction](DESIGN.md), and [art and production notes](docs/production-design.md)
+- [Car jobs](docs/levels-car.md), [SUV jobs](docs/levels-suv.md), and [truck and trailer jobs](docs/levels-truck.md)
+- [Parallel parking scenarios and video references](docs/parallel-parking.md)
+- Built by Junaid. [Recorded audio credits and licenses](public/licenses/audio.txt) · [Third-party licenses](public/licenses)
