@@ -6,7 +6,7 @@ import { campaignFamilies, findScenarioMeta, loadScenario } from './campaign'
 import { GameAudio } from './audio'
 import { actionLabels, canStoreSave, defaultKeys, isSaveStorageKey, readSave, recordCompletion, refreshSave, resetProgress, saveSelection, saveSettings } from './settings'
 import type { Action, Settings, SettingsPatch } from './settings'
-import type { GameSession } from './game-session'
+import type { GameSession, ReplayPlayback } from './game-session'
 import type { Graphics, ScenarioMeta, VehicleClass } from './scenario-types'
 import { assistanceInfo, bindings, button, classInfo, drivingControls, gameScreen, garage, home, options, safe } from './screens'
 import { lockReason, rememberedFamily } from './progress'
@@ -42,14 +42,18 @@ let focusBeforeDialog: HTMLElement | null = null
 const touch = matchMedia('(any-pointer: coarse)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
+function sessionSettings(): Settings {
+  return { ...save.settings, reducedMotion: save.settings.reducedMotion || reducedMotion.matches }
+}
+
 function applySettings(): void {
   const root = document.documentElement
-  const values = save.settings
+  const values = sessionSettings()
   root.classList.toggle('touch-input', touch.matches || navigator.maxTouchPoints > 0)
   root.classList.toggle('swap-thumbs', values.swapThumbs)
   root.classList.toggle('large-text', values.largeText)
   root.classList.toggle('high-contrast', values.highContrast)
-  root.classList.toggle('reduced-motion', values.reducedMotion || reducedMotion.matches)
+  root.classList.toggle('reduced-motion', values.reducedMotion)
   audio.update(values)
   game?.refreshSettings(values)
 }
@@ -193,7 +197,7 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
     if (controller.signal.aborted) return
     const stage = page.querySelector<HTMLElement>('.game-screen')!
     stage.tabIndex = -1
-    const candidate = new Session(scenario, stage, save.settings, audio, {
+    const candidate = new Session(scenario, stage, sessionSettings(), audio, {
       change: () => {
         if (overlay === 'game' || !overlay) {
           if (candidate.state === 'paused') applySettings()
@@ -201,6 +205,7 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
         }
       },
       finish: session => storeCompletion(session, runGeneration),
+      playback: updateReplay,
     })
     game = candidate
     await candidate.load(controller.signal, fraction => {
@@ -310,11 +315,21 @@ function showGameDialog(): void {
       '<p>The driving scene is paused. If the view stays unavailable, reload the job or return to the level list.</p>',
       button('retry-load', 'Reload job', { primary: true }) + button('level-select', 'Level select')))
   } else if (game.state === 'replay') {
+    const playback = game.replayPlayback
+    const hasTimeline = playback && playback.duration > 0
+    const timeline = hasTimeline ? `<label class="replay-timeline">
+      <span>Time before contact</span>
+      <input id="replay-position" type="range" min="0" max="100" value="0" step="1">
+      <span id="replay-time" aria-hidden="true"></span>
+    </label>` : ''
+    const transport = hasTimeline ? button('toggle-replay', playback.playing ? 'Pause replay' : 'Play replay', { id: 'transport-replay' }) : ''
     dialogContent('game', panel(tag, 'Contact replay',
-      `<p>${safe(sim.lastContact?.message ?? 'Vehicle made contact')}.</p>`,
-      button('close-replay', 'Close replay', { primary: true })),
+      `<p>${safe(sim.lastContact?.message ?? 'Vehicle made contact')}.</p>${timeline}`,
+      transport + button('close-replay', 'Close replay', { primary: true })),
+      '[data-action="close-replay"]',
     )
     dialog.classList.add('dialog--replay')
+    if (playback) updateReplay(playback)
   } else {
     dialogContent('game', panel(tag, 'Paused', `<p>${safe(game.goalLabel)}</p>`,
       button('start-drive', 'Resume', { primary: true }) + button('restart', 'Restart')
@@ -336,6 +351,19 @@ async function fullscreen(landscape: boolean): Promise<void> {
     // Keep the rotate prompt and options available when the browser refuses.
   }
   if (overlay === 'options') showOptions()
+}
+
+function updateReplay(playback: ReplayPlayback): void {
+  const input = dialog.querySelector<HTMLInputElement>('#replay-position')
+  if (!input) return
+  input.value = String(Math.round(100 * playback.elapsed / playback.duration))
+  const seconds = playback.duration - playback.elapsed
+  input.setAttribute('aria-valuetext', seconds > 0 ? seconds.toFixed(2) + ' seconds before contact' : 'At contact')
+  const output = dialog.querySelector('#replay-time')
+  if (output) output.textContent = seconds.toFixed(2) + ' s'
+  const button = dialog.querySelector('#transport-replay')
+  const action = playback.playing ? 'Pause replay' : playback.elapsed >= playback.duration ? 'Replay again' : 'Play replay'
+  if (button && button.textContent !== action) button.textContent = action
 }
 
 function closeCurrentOverlay(): void {
@@ -441,6 +469,7 @@ function activate(action: string, key = ''): void {
     case 'overview': game?.toggleOverview(); break
     case 'precision': game?.togglePrecision(); break
     case 'replay': game?.playReplay(); break
+    case 'toggle-replay': game?.toggleReplay(); break
     case 'close-replay': game?.finishReplay(); break
     case 'next-variant':
     case 'next-family': {
@@ -479,7 +508,9 @@ function updateSetting(event: Event): void {
 }
 
 dialog.addEventListener('input', event => {
-  if (event.target instanceof HTMLInputElement && event.target.type === 'range') updateSetting(event)
+  if (!(event.target instanceof HTMLInputElement) || event.target.type !== 'range') return
+  if (event.target.id === 'replay-position') game?.scrubReplay(event.target.valueAsNumber / 100)
+  else updateSetting(event)
 })
 dialog.addEventListener('change', updateSetting)
 dialog.addEventListener('cancel', event => {

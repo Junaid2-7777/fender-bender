@@ -7,7 +7,7 @@ const PARK_SETTLE_SECONDS = 0.35
 const PARK_FEEDBACK_MARGIN = 0.35
 const CONTACT_SEPARATION = 0.06
 const EPSILON = 1e-7
-const SNAPSHOT_LIMIT = 60
+const SNAPSHOT_LIMIT = 120
 
 export interface DriveInput {
   forward?: boolean
@@ -39,6 +39,7 @@ export interface ReplayFrame {
   time: number
   pose: Pose
   steering: number
+  braking: boolean
 }
 
 export interface ContactEvent {
@@ -345,6 +346,7 @@ export class DrivingSimulation {
   private settledSeconds = 0
   private activeContacts = new Set<string>()
   private history: ReplayFrame[] = []
+  private braking = false
   private checkpoint: Checkpoint | undefined
   private gate: GateState = { armed: false, crossed: false }
   private entryIndex: number | undefined
@@ -458,6 +460,7 @@ export class DrivingSimulation {
 
   private tick(input: DriveInput, elapsed: number): void {
     this.elapsed += elapsed
+    this.braking = !!input.brake
     const vehicle = this.scenario.vehicle
     const steerTarget = steeringAxis(input) * vehicle.maxSteer
     this.steering = nextSteering(vehicle, this.steering, steerTarget, elapsed)
@@ -704,6 +707,7 @@ export class DrivingSimulation {
     this.needsPhaseResume = true
     this.activeContacts.clear()
     this.history = []
+    this.braking = false
     this.notice = undefined
     this.resetGoalTracking()
     this.saveReplayFrame()
@@ -735,6 +739,7 @@ export class DrivingSimulation {
     this.activeContacts.clear()
     this.obstacles = this.obstaclesForPhase(phaseIndex)
     this.history = []
+    this.braking = false
     this.notice = undefined
     this.resetGoalTracking()
     this.saveReplayFrame()
@@ -750,10 +755,12 @@ export class DrivingSimulation {
   }
 
   private replayFrame(): ReplayFrame {
-    return { time: this.elapsed, pose: { ...this.pose }, steering: this.steering }
+    return { time: this.elapsed, pose: { ...this.pose }, steering: this.steering, braking: this.braking }
   }
 
   private saveReplayFrame(): void {
+    const last = this.history.at(-1)
+    if (last && this.elapsed - last.time < SIMULATION_DT - EPSILON) return
     if (this.history.length === SNAPSHOT_LIMIT) this.history.shift()
     this.history.push(this.replayFrame())
   }

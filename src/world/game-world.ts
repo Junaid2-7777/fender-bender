@@ -12,6 +12,8 @@ import { cameraOffset, inZone, SceneArt, sunOffset } from './scene-art'
 export interface WorldSnapshot {
   pose: Pose
   steering?: number
+  braking?: boolean
+  discontinuous?: boolean
   phase?: number
   step?: number
   lastContact?: Point | { point: Point } | null
@@ -37,6 +39,18 @@ interface RawModel {
   size: Vector3
 }
 
+interface SteeredWheel {
+  pivot: Object3D
+  axle: Group
+  radius: number
+}
+
+interface BrakeLamp {
+  material: MeshStandardMaterial
+  restingLight: Color
+  restingIntensity: number
+}
+
 interface SceneScope {
   controller: AbortController
   root: Group
@@ -49,7 +63,10 @@ interface SceneScope {
   body?: Group
   trailer?: Group
   hitch?: Mesh
-  frontWheels: Object3D[]
+  frontWheels: SteeredWheel[]
+  wheelPose: Pose
+  brakeLamps: BrakeLamp[]
+  braking: boolean
   phase: number
 }
 
@@ -264,6 +281,66 @@ export class GameWorld {
     return placed
   }
 
+  private bindBrakeLamps(scope: SceneScope, model: Group): void {
+    const ownedLenses = new Map<MeshStandardMaterial, MeshStandardMaterial>()
+    model.traverse((object) => {
+      if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial) || object.material.name !== 'Tail lens') return
+      const original = object.material
+      let material = ownedLenses.get(original)
+      if (!material) {
+        material = original.clone()
+        ownedLenses.set(original, material)
+        scope.brakeLamps.push({ material, restingLight: material.emissive.clone(), restingIntensity: material.emissiveIntensity })
+      }
+      object.material = material
+    })
+  }
+
+  private bindFrontWheels(scope: SceneScope, model: Group): void {
+    model.updateWorldMatrix(true, true)
+    const pivots: Object3D[] = []
+    model.traverse((object) => {
+      if (object.name.startsWith('wheel_front') && !(object instanceof Mesh) && object.children.length) pivots.push(object)
+    })
+    const bounds = new Box3()
+    for (const pivot of pivots) {
+      bounds.setFromObject(pivot)
+      const radius = (bounds.max.y - bounds.min.y) / 2
+      if (radius <= 0 || !Number.isFinite(radius)) continue
+      const axle = new Group()
+      // The GLB node still steers around Y. Its children roll around the local axle.
+      for (const child of [...pivot.children]) axle.add(child)
+      pivot.add(axle)
+      scope.frontWheels.push({ pivot, axle, radius })
+    }
+  }
+
+  private animateVehicle(scope: SceneScope, snapshot: WorldSnapshot): void {
+    const { pose, steering = 0, braking = false } = snapshot
+    const previous = scope.wheelPose
+    const dx = pose.x - previous.x
+    const dz = pose.z - previous.z
+    const turn = pose.yaw - previous.yaw
+    const heading = previous.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) / 2
+    const distance = dx * Math.sin(heading) + dz * Math.cos(heading)
+    // A restart or a large replay seek changes pose without simulating the intervening motion.
+    const jumped = snapshot.discontinuous || dx * dx + dz * dz > 1.4 ** 2
+    for (const { axle, pivot, radius } of scope.frontWheels) {
+      pivot.rotation.y = steering
+      axle.rotation.x = jumped ? 0 : (axle.rotation.x + distance / radius) % (2 * Math.PI)
+    }
+    previous.x = pose.x
+    previous.z = pose.z
+    previous.yaw = pose.yaw
+    if (scope.braking === braking) return
+    scope.braking = braking
+    for (const { material, restingLight, restingIntensity } of scope.brakeLamps) {
+      if (braking) material.emissive.set('#ff311d')
+      else material.emissive.copy(restingLight)
+      material.emissiveIntensity = braking ? 1.3 : restingIntensity
+    }
+  }
+
   private addContactShadow(parent: Group, width: number, length: number): void {
     const shadow = new Mesh(this.shadowGeometry, this.contactShadow)
     shadow.rotation.x = -Math.PI / 2
@@ -315,7 +392,8 @@ export class GameWorld {
     const root = new Group()
     const scope: SceneScope = {
       controller, root, art: new SceneArt(scenario, root), marks: new Marks(), scenario,
-      raw: new Map(), objects: new Map(), decals: new Map(), frontWheels: [], phase: -1,
+      raw: new Map(), objects: new Map(), decals: new Map(), frontWheels: [], wheelPose: { ...scenario.spawn },
+      brakeLamps: [], braking: false, phase: -1,
     }
     this.scope = scope
     const abort = () => controller.abort(options.signal?.reason)
@@ -377,14 +455,14 @@ export class GameWorld {
       }
       scope.art.batch(scope.art.decorations)
       scope.body = this.model(scope, bodyFile, scenario.vehicle, scenario.vehicle.color)
-      scope.body.traverse((object) => {
-        if (object.name.startsWith('wheel_front') && !(object instanceof Mesh)) scope.frontWheels.push(object)
-      })
+      this.bindFrontWheels(scope, scope.body)
+      this.bindBrakeLamps(scope, scope.body)
       this.addContactShadow(scope.body, scenario.vehicle.width, scenario.vehicle.length)
       root.add(scope.body)
       if (trailerFile && scenario.vehicle.trailer) {
         const trailer = scenario.vehicle.trailer
         scope.trailer = this.model(scope, trailerFile, trailer, trailer.color)
+        this.bindBrakeLamps(scope, scope.trailer)
         this.addContactShadow(scope.trailer, trailer.width, trailer.length)
         const reach = Math.max(trailer.centerFromHitch - trailer.length / 2 + 0.30, 0.3)
         scope.hitch = scope.art.box(scope.trailer, 0, 0.46, trailer.length / 2 + reach / 2 - 0.19, 0.29, 0.16, reach, scope.art.surface('#545450', 0.64))
@@ -430,12 +508,12 @@ export class GameWorld {
       this.overview = assists.overview
       this.frameCamera()
     }
-    const { pose, steering = 0 } = snapshot
+    const { pose } = snapshot
     const phase = MathUtils.clamp(snapshot.phase ?? 0, 0, scope.scenario.phases.length - 1)
     this.setPhase(scope, phase)
     scope.body.position.set(pose.x, 0, pose.z)
     scope.body.rotation.y = pose.yaw
-    scope.frontWheels.forEach((wheel) => { wheel.rotation.y = steering })
+    this.animateVehicle(scope, snapshot)
     if (scope.trailer) {
       const trailer = vehicleFootprints(scope.scenario.vehicle, pose)[1]
       scope.trailer.position.set(trailer.x, 0, trailer.z)

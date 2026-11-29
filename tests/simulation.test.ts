@@ -79,11 +79,15 @@ test('requires a fresh direction input after forward and reverse conflict', () =
 test('stops before colliding, preserves replay poses, and permits a fresh contact after separating', () => {
   const obstacle = { id: 'wall', style: 'wall' as const, x: 0, z: 4.1, width: 6, length: 0.2 }
   const sim = new DrivingSimulation(makeScenario({ obstacles: [obstacle] }))
+  sim.step({ brake: true }, 2.1)
   sim.step({ forward: true }, 3)
   assert.equal(sim.contactCount, 1)
   assert.equal(sim.speed, 0)
   assert.equal(sim.lastContact?.obstacleId, 'wall')
-  assert.ok((sim.lastContact?.frames.length ?? 0) > 1)
+  const frames = sim.lastContact!.frames
+  assert.ok(frames.at(-1)!.time - frames[0].time >= 1.98)
+  assert.ok(frames.some(frame => frame.braking))
+  assert.equal(frames.at(-1)!.braking, false)
   assert.equal(rectanglesOverlap(vehicleFootprints(car, sim.pose)[0], obstacle), false)
   const stopped = sim.pose.z
   sim.step({ forward: true }, 1)

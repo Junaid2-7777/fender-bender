@@ -12,6 +12,12 @@ import { GameWorld } from './world/game-world'
 type SessionState = 'brief' | 'driving' | 'paused' | 'phase' | 'results' | 'replay' | 'restoring'
 type Quality = 'low' | 'medium' | 'high'
 
+export interface ReplayPlayback {
+  elapsed: number
+  duration: number
+  playing: boolean
+}
+
 const touchMedia = window.matchMedia('(any-pointer: coarse)')
 
 export class GameSession {
@@ -26,6 +32,7 @@ export class GameSession {
   private readonly lifetime = new AbortController()
   private frameId = 0
   private needsRepaint = true
+  private replaySeek = false
   private time = 0
   private accumulator = 0
   private lastDriveInput: DrivingInput = {}
@@ -40,7 +47,7 @@ export class GameSession {
   private contactCount = 0
   private contactUntil = 0
   private contactPhase = -1
-  private replay?: { frames: ReplayFrame[]; start: number }
+  private replay?: ReplayPlayback & { frames: ReplayFrame[]; lastFrameAt?: number }
   private perfElapsed = 0
   private perfFrames = 0
   private perfWindows = 0
@@ -64,7 +71,7 @@ export class GameSession {
     readonly host: HTMLElement,
     settings: Settings,
     private readonly audio: GameAudio,
-    private readonly events: { change: () => void; finish: (session: GameSession) => void },
+    private readonly events: { change: () => void; finish: (session: GameSession) => void; playback: (state: ReplayPlayback) => void },
   ) {
     this.settings = settings
     this.quality = this.initialQuality()
@@ -190,8 +197,36 @@ export class GameSession {
 
   playReplay(): void {
     if ((this.state !== 'driving' && this.state !== 'paused') || !this.canReplay) return
-    this.replay = { frames: this.simulation.lastContact!.frames, start: performance.now() }
+    const frames = this.simulation.lastContact!.frames
+    const duration = Math.max(0, frames.at(-1)!.time - frames[0].time)
+    this.replaySeek = true
+    this.replay = { frames, duration, elapsed: this.settings.reducedMotion ? duration : 0, playing: !this.settings.reducedMotion && duration > 0 }
     this.setState('replay')
+  }
+
+  get replayPlayback(): ReplayPlayback | undefined {
+    return this.replay
+  }
+
+  toggleReplay(): void {
+    const replay = this.replay
+    if (!replay || replay.duration <= 0) return
+    replay.playing = !replay.playing
+    if (replay.playing && replay.elapsed >= replay.duration) {
+      replay.elapsed = 0
+      this.replaySeek = true
+    }
+    replay.lastFrameAt = undefined
+    this.events.playback(replay)
+  }
+
+  scrubReplay(position: number): void {
+    const replay = this.replay
+    if (!replay || !Number.isFinite(position)) return
+    replay.playing = false
+    replay.elapsed = Math.max(0, Math.min(position, 1)) * replay.duration
+    this.replaySeek = true
+    this.events.playback(replay)
   }
 
   finishReplay(): void {
@@ -282,6 +317,7 @@ export class GameSession {
   }
 
   private setState(state: SessionState): void {
+    if (this.state === 'replay' && state !== 'replay') this.replaySeek = true
     this.state = state
     this.needsRepaint = true
     this.neutral()
@@ -382,6 +418,8 @@ export class GameSession {
     this.world.render({
       pose: replayFrame?.pose ?? sim.pose, steering: replayFrame?.steering ?? sim.steering,
       phase: sim.phaseIndex, step: sim.stepIndex,
+      braking: replayFrame?.braking ?? !!this.lastDriveInput.brake,
+      discontinuous: this.replaySeek,
     }, {
       focus: cue?.focus, path: this.cachedPath,
       contact: contact && (now < this.contactUntil || this.state === 'replay') ? contact.point : undefined,
@@ -389,16 +427,22 @@ export class GameSession {
       highContrast: this.settings.highContrast,
       reducedMotion: this.settings.reducedMotion,
     })
+    this.replaySeek = false
     this.updateGuide(cue, !!guided, followUp)
   }
 
   private replayFrame(now: number): ReplayFrame | undefined {
-    if (!this.replay || this.replay.frames.length === 0) return undefined
-    const last = this.replay.frames.at(-1)!
-    if (this.settings.reducedMotion) return last
-    const first = this.replay.frames[0]
-    const elapsed = Math.min(last.time - first.time, (now - this.replay.start) / 1900)
-    return this.replay.frames.find(frame => frame.time >= first.time + elapsed) ?? last
+    const replay = this.replay
+    if (!replay) return undefined
+    if (replay.playing) {
+      const dt = now - (replay.lastFrameAt ?? now)
+      replay.elapsed = Math.min(replay.duration, replay.elapsed + dt / 2000)
+      replay.lastFrameAt = now
+      if (replay.elapsed >= replay.duration) replay.playing = false
+      this.events.playback(replay)
+    }
+    const target = replay.frames[0].time + replay.elapsed
+    return replay.frames.find(frame => frame.time >= target) ?? replay.frames.at(-1)
   }
 
   private updateGuide(cue: Cue | undefined, guided: boolean, followUp: boolean): void {

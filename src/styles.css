@@ -550,7 +550,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 .brake-status { color: var(--contact); }
 
 @media (any-pointer: coarse) {
-  .game-actions .button, .guide button, .touch-controls button { min-height: 44px; }
+  .game-actions .button, .guide button, .touch-controls button, .dialog--replay .button { min-height: 44px; }
 }
 .objective-line { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; }
 #hud-step { color: var(--muted); font-size: .64rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -571,4 +571,31 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   .touch-input .drive-hud { min-height: 30px; gap: .32rem; padding: .22rem .3rem; font-size: .7rem; }
   .touch-input .drive-hud .transmission span { width: 17px; height: 21px; }
   .touch-input .drive-hud #speed { display: none; }
+}
+.replay-timeline {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: .55rem;
+  margin-top: .5rem;
+  color: var(--muted);
+  font-size: .74rem;
+}
+.replay-timeline input { min-width: 0; width: 100%; margin: 0; }
+.replay-timeline #replay-time { min-width: 3.4em; color: var(--chalk); font-variant-numeric: tabular-nums; text-align: end; }
+
+@media (max-height: 420px) and (orientation: landscape) {
+  .dialog--replay[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: .6rem;
+    padding: .46rem .7rem;
+  }
+  .dialog--replay .panel-title { grid-area: 1 / 1; }
+  .dialog--replay h2 { font-size: 1.44rem; }
+  .dialog--replay > p { grid-area: 2 / 1; font-size: .76rem; line-height: 1.25; }
+  .dialog--replay .dialog-actions { grid-area: 1 / 2 / 4; margin: 0; gap: .36rem; }
+  .dialog--replay .button { min-width: 0; padding-inline: .64rem; font-size: .82rem; }
+  .replay-timeline { grid-area: 3 / 1; gap: .3rem; margin-top: .36rem; font-size: .68rem; }
 }
