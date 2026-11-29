@@ -630,7 +630,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
     padding-inline: .4rem;
   }
   .touch-input .work-order__sign { display: none; }
-  .touch-input .work-order[aria-disabled="false"] .work-order__content small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .touch-input .work-order__note { display: none; }
 }
 
 .dialog--replay {

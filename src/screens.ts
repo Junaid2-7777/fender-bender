@@ -93,7 +93,7 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
       <img class="work-order__preview" src="${safe(preview)}" width="360" height="203" loading="lazy" decoding="async" alt="">
       <span class="work-order__content">
         <strong>${safe(item.place || item.title)}</strong>
-        <small>${info.title}${why ? ` · ${safe(why)}` : ` · ${info.note}`}</small>
+        <small>${info.title}${why ? ` · ${safe(why)}` : `<span class="work-order__note"> · ${info.note}</span>`}</small>
       </span>
       <span class="work-order__state">${progress}${why || result ? '' : '<i class="action-chevron" aria-hidden="true"></i>'}</span>
     </button>`
