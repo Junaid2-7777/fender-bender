@@ -167,11 +167,22 @@ export function options(settings: Settings, available: boolean): string {
 
 export function bindings(settings: Settings, waiting?: Action, message = ''): string {
   const actions = Object.keys(actionLabels) as Action[]
+  const instructions = waiting
+    ? 'Press the new key. Escape cancels. Tab leaves the action.'
+    : 'Choose an action, then press a key. The four arrow keys also work with default steering and movement.'
   return `
     <div class="modal-heading"><h2 id="dialog-title">Keyboard bindings</h2>${button('options', 'Back')}</div>
-    <p>Choose an action, then press a key. The four arrow keys also work with default steering and movement.</p>
+    <p>${instructions}</p>
     <div class="binding-list">
-      ${actions.map(action => `<div class="setting-row"><span>${actionLabels[action]}</span>${button('rebind', waiting === action ? 'Press a key…' : safe(displayKey(settings.keys[action])), { extra: `data-key="${action}" aria-label="Change ${actionLabels[action]}"` })}</div>`).join('')}
+      ${actions.map(action => {
+        const name = actionLabels[action]
+        const key = displayKey(settings.keys[action])
+        const capturing = waiting === action
+        const label = capturing ? `Press a key for ${name}. Current key ${key}. Escape cancels.` : `Change ${name}, currently ${key}`
+        return `<div class="setting-row"><span>${name}</span>${button('rebind', capturing ? 'Press a key…' : safe(key), {
+          extra: `data-key="${action}" aria-label="${safe(label)}"`,
+        })}</div>`
+      }).join('')}
     </div>
     <p class="garage-note" role="status">${safe(message)}</p>
     ${button('reset-bindings', 'Restore defaults')}

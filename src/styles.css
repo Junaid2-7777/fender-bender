@@ -552,6 +552,8 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 @media (any-pointer: coarse) {
   .game-actions .button, .guide button, .touch-controls button, .dialog--replay .button { min-height: 44px; }
 }
+.touch-input .guide button { min-width: 44px; height: 44px; margin: -.42rem -.42rem -.16rem 0; }
+.touch-input #coach-button, .touch-input .contact .button { min-height: 44px; }
 .objective-line { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; }
 #hud-step { color: var(--muted); font-size: .64rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #hud-step:empty { display: none; }

@@ -327,6 +327,7 @@ export function resetProgress(data: SaveData, storage = browserStorage()): boole
 export function displayKey(code: string): string {
   if (code === 'Escape') return 'Esc'
   if (code === 'Space') return 'Space'
-  if (/^Shift/.test(code)) return 'Shift'
+  if (code === 'ShiftLeft') return 'Left Shift'
+  if (code === 'ShiftRight') return 'Right Shift'
   return code.replace(/^(Key|Digit)/, '').replace(/^Arrow/, '')
 }

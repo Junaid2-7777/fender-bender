@@ -112,6 +112,7 @@ function renderGarage(note = '', focus?: string): void {
 
 function dialogContent(kind: Overlay, content: string, focusSelector = 'button'): void {
   if (!dialog.open) focusBeforeDialog = document.activeElement as HTMLElement | null
+  if (kind !== 'bindings') waitingForKey = undefined
   dialog.classList.remove('dialog--replay')
   overlay = kind
   dialog.innerHTML = content
@@ -127,13 +128,22 @@ function closeDialog(restoreFocus = true): void {
   focusBeforeDialog = null
 }
 
+function cancelBindingCapture(): void {
+  const action = waitingForKey
+  if (!action) return
+  waitingForKey = undefined
+  if (overlay === 'bindings') {
+    dialogContent('bindings', bindings(save.settings, undefined, 'Binding unchanged.'), `[data-key="${action}"]`)
+  }
+}
+
 function panel(label: string, title: string, content: string, actions: string): string {
   return `<div class="panel-title"><h2 id="dialog-title">${safe(title)}</h2>${label ? `<p class="modal-tag">${safe(label)}</p>` : ''}</div>${content}<div class="dialog-actions">${actions}</div>`
 }
 
-function showOptions(): void {
+function showOptions(focusSelector = 'button'): void {
   if (game?.state === 'driving') game.pause()
-  dialogContent('options', options(save.settings, storageAvailable))
+  dialogContent('options', options(save.settings, storageAvailable), focusSelector)
 }
 
 function afterOptions(): void {
@@ -179,6 +189,8 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
   const reason = lockReason(meta, familiesFor(meta.mode), save)
   if (reason) {
     renderGarage(reason, meta.id)
+    page.querySelector<HTMLElement>(`[data-action="scenario"][data-key="${CSS.escape(meta.id)}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     return
   }
   exitGame()
@@ -267,7 +279,7 @@ function upcoming(meta: ScenarioMeta): { nextVariant?: ScenarioMeta; nextFamily?
   }
 }
 
-function showGameDialog(): void {
+function showGameDialog(pausedFocus = 'button'): void {
   if (view !== 'game') return
   if (gameError) {
     dialogContent('game', panel('Job unavailable', 'Couldn’t open the scene', `<p>${safe(gameError)}</p>`,
@@ -335,7 +347,7 @@ function showGameDialog(): void {
       button('start-drive', 'Resume', { primary: true }) + button('restart', 'Restart')
       + (sim.phaseIndex > 0 ? button('checkpoint', 'Restart checkpoint') : '')
       + (game.canReplay ? button('replay', 'Replay contact') : '')
-      + button('controls', 'Controls') + button('options', 'Options') + button('level-select', 'Level select')))
+      + button('controls', 'Controls') + button('options', 'Options') + button('level-select', 'Level select')), pausedFocus)
   }
 }
 
@@ -369,8 +381,8 @@ function updateReplay(playback: ReplayPlayback): void {
 function closeCurrentOverlay(): void {
   dialog.classList.remove('dialog--replay')
   if (overlay === 'options') afterOptions()
-  else if (overlay === 'bindings') showOptions()
-  else if (overlay === 'controls') showGameDialog()
+  else if (overlay === 'bindings') showOptions('[data-action="bindings"]')
+  else if (overlay === 'controls') showGameDialog('[data-action="controls"]')
   else if (overlay === 'confirm') {
     if (confirmation === 'reset') showOptions()
     else showGameDialog()
@@ -409,7 +421,7 @@ function activate(action: string, key = ''): void {
       if (scenario) void openJob(scenario)
       break
     }
-    case 'options': showOptions(); break
+    case 'options': showOptions(overlay === 'bindings' ? '[data-action="bindings"]' : undefined); break
     case 'credits': showCredits(); break
     case 'controls': showControls(); break
     case 'close': closeCurrentOverlay(); break
@@ -543,18 +555,25 @@ window.addEventListener('storage', event => {
 })
 touch.addEventListener('change', applySettings)
 reducedMotion.addEventListener('change', applySettings)
+window.addEventListener('blur', cancelBindingCapture)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) cancelBindingCapture()
+})
 
 window.addEventListener('keydown', event => {
   if (!waitingForKey || overlay !== 'bindings' || event.repeat) return
+  if (event.code === 'Tab') {
+    cancelBindingCapture()
+    return
+  }
   const action = waitingForKey
   event.preventDefault()
   event.stopImmediatePropagation()
   if (event.code === 'Escape') {
-    waitingForKey = undefined
-    dialogContent('bindings', bindings(save.settings, undefined, 'Binding unchanged.'), `[data-key="${action}"]`)
+    cancelBindingCapture()
     return
   }
-  if (event.altKey || event.ctrlKey || event.metaKey || event.code === 'Tab' || /^(Alt|Meta|Control|CapsLock|F\d+$|Unidentified)/.test(event.code)) {
+  if (event.altKey || event.ctrlKey || event.metaKey || /^(Alt|Meta|Control|CapsLock|F\d+$|Unidentified)/.test(event.code)) {
     dialogContent('bindings', bindings(save.settings, action, 'Choose a movement key or another single key.'), `[data-key="${action}"]`)
     return
   }
