@@ -135,6 +135,30 @@ function disposeMeshes(...roots: Object3D[]): void {
   materials.forEach((material) => material.dispose())
 }
 
+async function fetchModelFile(key: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  const url = `${import.meta.env.BASE_URL}models/${key}.glb`
+  if (import.meta.env.PROD && typeof DecompressionStream === 'function') {
+    try {
+      const response = await fetch(url + '.gz', { signal })
+      if (response.ok) {
+        const packed = await response.arrayBuffer()
+        signal.throwIfAborted()
+        // A host may serve the sidecar with Content-Encoding, which Fetch removes.
+        if (packed.byteLength >= 12 && new DataView(packed).getUint32(0, true) === 0x46546c67) return packed
+        const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
+        const file = await new Response(stream).arrayBuffer()
+        signal.throwIfAborted()
+        return file
+      }
+    } catch {
+      signal.throwIfAborted()
+    }
+  }
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error(`Could not load the ${key.replace('-', ' ')} model (${response.status}).`)
+  return response.arrayBuffer()
+}
+
 type ScreenPoint = { x: number; y: number }
 type ScreenRect = Pick<DOMRectReadOnly, 'left' | 'right' | 'top' | 'bottom'>
 
@@ -417,9 +441,7 @@ export class GameWorld {
 
   private async readModel(scope: SceneScope, key: string): Promise<void> {
     const signal = scope.controller.signal
-    const response = await fetch(`${import.meta.env.BASE_URL}models/${key}.glb`, { signal })
-    if (!response.ok) throw new Error(`Could not load the ${key.replace('-', ' ')} model (${response.status}).`)
-    const file = await response.arrayBuffer()
+    const file = await fetchModelFile(key, signal)
     signal.throwIfAborted()
     const gltf = await this.loader.parseAsync(file, `${import.meta.env.BASE_URL}models/`)
     if (signal.aborted) {
