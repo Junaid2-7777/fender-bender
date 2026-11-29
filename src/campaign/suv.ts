@@ -59,7 +59,8 @@ function narrowGate(art: Site, i: Variant): Layout {
       neighbor(art, 2, -5.7, 6.6 + i, right)],
     phases: [phase('Drive through the gate and park', [gate('Clear the gate between both posts', opening), park('Park inside the bay', destination)], [
       cue('Aim between the two posts. Compare the room beside each mirror before you enter.', approach, { step: 0, preview: 'forward' }),
-      cue('Hold the wheels straight until the rear bumper is past both posts.', opening, { step: 0, near: atPosts, heading: { yaw: 0, tolerance: 0.21 }, preview: 'forward' }),
+      cue('Stop short of the posts and line up with the opening.', opening, { step: 0, near: atPosts, heading: { yaw: 0, tolerance: 0.09, aligned: false }, preview: 'off' }),
+      cue('Hold the wheels straight until the rear bumper is past both posts.', opening, { step: 0, near: atPosts, heading: { yaw: 0, tolerance: 0.09 }, preview: 'forward' }),
       cue('Stop with the whole SUV inside the marked bay beyond the gate.', destination, { step: 1, preview: 'forward' }),
     ], [
       cue('The posts are the narrowest point. If one mirror is closer, back up and line up before trying again.', opening, { step: 0, preview: 'forward', followUp: 'Leave a similar gap on both sides, then hold the wheels straight through the opening.' }),
@@ -157,6 +158,7 @@ function hairpin(art: Site, i: Variant): Layout {
   const top = 12.35 + i * 0.35
   const crest = box(0, top - 4.0, radius * 2 + 1.4, 7.4)
   const exit = box(radius, -7.0 - i * 0.4, 5.8, 0.2, halfTurn)
+  const across = box(-1.1, top - 5.0, 7.7, 5.3)
   return {
     spawn: pose(-radius - 0.35 + i * 0.15, -11.1 - i * 0.26), bounds: box(0, -0.4, 29, 37),
     obstacles: [prop('Inner terrace', i === 2 ? 'building' : 'island', box(0, -5.1, 5.4 + i * 0.48, 16.4 + i * 0.4), art.accent, 1.05),
@@ -165,12 +167,14 @@ function hairpin(art: Site, i: Variant): Layout {
       neighbor(art, 0, -10.1 + i * 0.18, -5.3 + i * 1.15), neighbor(art, 1, 11.5 - i * 0.3, -3.0 - i * 0.7),
       neighbor(art, 2, -12.4, 7.1, right)],
     phases: [phase('Follow the hairpin', [visit('Round the end of the terrace', crest), gate('Clear the exit in the return lane', exit)], [
-      cue('Stay wide on the approach. The rear wheels follow a tighter turn than the front.', box(-radius - 0.7, 0.4, 3.7, 6.6), { step: 0, preview: 'forward' }),
-      cue('Turn around the end of the terrace. Keep the inside rear corner clear of the curb.', box(0, 3.25, 4.8, 3.6), { step: 0, near: box(-4.1, 4.4, 7.4, 7.3), preview: 'forward' }),
-      cue('Finish the turn, straighten into the return lane, and clear the exit stripe.', exit, { step: 1, preview: 'forward' }),
+      cue('Drive straight until the middle of the SUV passes the end of the terrace.', box(-radius - 0.7, 0.4, 3.7, 6.6), { step: 0, preview: 'forward' }),
+      cue('Turn so the nose points across the open end. Keep the inside rear corner clear of the curb.', box(0, 3.25, 4.8, 3.6), { step: 0, near: box(-4.1, 4.4, 7.4, 7.3), preview: 'forward' }),
+      cue('Straighten the wheels and cross the open end of the terrace.', across, { step: 1, near: across, heading: { yaw: right, tolerance: 0.24 }, preview: 'forward' }),
+      cue('Once you’re across the end, turn into the return lane.', exit, { step: 1, preview: 'forward' }),
+      cue('The nose is pointing down the return lane. Straighten and clear the exit stripe.', exit, { step: 1, heading: { yaw: halfTurn, tolerance: 0.25 }, preview: 'forward' }),
     ], [
-      cue('The curb at the end of the divider is the tight spot for the rear wheel. Start your turn where the lane opens up.', box(0, 3.25, 4.8, 3.6), { step: 0, preview: 'forward', followUp: 'If the rear approaches the curb too fast, straighten and use more of the outside lane.' }),
-      cue('Follow the side of the divider that leads back toward the exit.', exit, { step: 1, preview: 'forward' }),
+      cue('The end of the divider is the tight spot for the rear wheel.', box(0, 3.25, 4.8, 3.6), { step: 0, preview: 'forward', followUp: 'Start the turn after the middle of the SUV passes the end. Aim across the open space first.' }),
+      cue('There’s room to drive straight across the open end before you turn into the return lane.', across, { step: 1, preview: 'forward', followUp: 'Turn toward the exit once the SUV reaches the other side of the terrace.' }),
     ])], view: { size: 24.8 },
   }
 }
@@ -227,7 +231,7 @@ function access(art: Site, i: Variant): Layout {
 
 function returnTrip(art: Site, i: Variant): Layout {
   const base = i === 0 ? perpendicular(art, 0, false) : i === 1 ? roofFork(art, 1) : offsetGates(art, 2, true)
-  const exit = i === 0 ? box(11.8, -3.9, 6.7, 0.25, right) : i === 1 ? box(10.75, 8.7, 8.55, 0.25, right) : box(-10.2, 15.85, 8.4, 0.25, left)
+  const exit = i === 0 ? box(11.8, -3.9, 6.7, 0.25, right) : i === 1 ? box(10.75, 8.7, 8.55, 0.25, right) : box(-8.2, 15.85, 8.4, 0.25, left)
   const newVehicle = i === 0 ? neighbor(art, 2, -1.8, -5.8, right, 'Arriving shuttle')
     : i === 1 ? neighbor(art, 2, 1.8, 6.5, right, 'Fish van') : neighbor(art, 2, 4.4, 10.45, 0, 'Event shuttle')
   const room = i === 0 ? box(4.15, -2.5, 6.7, 8.5) : i === 1 ? box(8.7, 13.1, 7.8, 7.6) : box(-1.45, 17, 9.9, 7.8)

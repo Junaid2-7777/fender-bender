@@ -154,8 +154,8 @@ function corner(art: Site, i: Variant): Layout {
       neighbor(art, 0, -8.8, -4.5 + i, 0), neighbor(art, 1, 15.6, 7.2 - i, right),
       neighbor(art, 2, 14.8, -5.75, right)],
     phases: [phase('Clear the bend', [gate('Cross the marked exit', exit)], [
-      cue('Stay on the open side of the approach. Leave room for the rear to come around the wall.', box(-6.8, -2.3, 3, 5.5), { preview: 'forward' }),
-      cue('Round the wall. Watch the rear corner nearest it and the nose at the far edge.', apex, { near: box(-0.7, 1.6, 11, 13.8), preview: 'forward' }),
+      cue('Stay on the open side. Keep straight until the rear wheels reach the end of the wall.', box(-6.8, -2.3, 3, 5.5), { preview: 'forward' }),
+      cue('When the rear wheels are past the wall’s end, turn into the exit lane.', apex, { near: box(-0.7, 1.6, 11, 13.8), preview: 'forward' }),
       cue('Straighten in the exit lane. Keep going until the rear bumper crosses.', exit, { near: box(10.8, 5.4, 13, 10), preview: 'forward' }),
     ], [
       cue('The low stone wall is the inside edge. The rear corner can catch it even after the nose is past.', apex, { preview: 'forward', followUp: 'If the turn closes up, straighten and use the space on the outside before trying again.' }),
