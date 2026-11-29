@@ -602,13 +602,13 @@ export class DrivingSimulation {
       if (issue || driving || Math.abs(this.speed) > EPSILON) {
         this.settledSeconds = 0
         if (!issue) {
-          this.goalFeedback = { kind: 'inside-goal', message: 'Inside the bay · vehicle moving' }
+          this.goalFeedback = { kind: 'inside-goal', message: 'Inside the bay · stop here' }
         } else if (bodies.some(body => rectanglesOverlap(body, body.part === 'trailer' ? goal.trailerZone ?? goal.zone : goal.zone, PARK_FEEDBACK_MARGIN))) {
           this.goalFeedback = issue
         }
       } else {
         this.settledSeconds += elapsed
-        this.goalFeedback = { kind: 'settling', message: 'Inside the bay · confirming stop' }
+        this.goalFeedback = { kind: 'settling', message: 'Inside the bay · stay stopped' }
         if (this.settledSeconds + EPSILON >= PARK_SETTLE_SECONDS) this.finishGoal(goal)
       }
       return
@@ -634,11 +634,12 @@ export class DrivingSimulation {
     const [body, trailer] = bodies
     const tolerance = goal.tolerance ?? Math.PI / 18
     if (goal.yaw !== undefined && Math.abs(angleDifference(body.yaw, goal.yaw)) > tolerance) {
-      return { kind: 'heading', message: 'Vehicle angle is outside the marked alignment', part: 'body' }
+      const front = trailer ? 'cab' : 'nose'
+      return { kind: 'heading', message: `Point the ${front} along the bay arrow`, part: 'body' }
     }
     const trailerYaw = goal.trailerYaw ?? goal.yaw
     if (trailer && trailerYaw !== undefined && Math.abs(angleDifference(trailer.yaw, trailerYaw)) > tolerance) {
-      return { kind: 'heading', message: 'Trailer angle is outside the marked alignment', part: 'trailer' }
+      return { kind: 'heading', message: 'Line up the trailer with the bay', part: 'trailer' }
     }
     if (goal.keepClear?.some(zone => rectanglesOverlap(zone, body) || (trailer && rectanglesOverlap(zone, trailer)))) {
       return { kind: 'keep-clear', message: 'Keep the hatched strip clear' }
@@ -698,7 +699,7 @@ export class DrivingSimulation {
     }
     const obstacles = this.obstaclesForPhase(nextPhase)
     if (this.findCollision(vehicleFootprints(this.scenario.vehicle, this.pose), obstacles)) {
-      this.goalFeedback = { kind: 'phase-blocked', message: 'The new layout needs more room at this stopping position' }
+      this.goalFeedback = { kind: 'phase-blocked', message: 'Try another stopping spot for the next part' }
       return
     }
 
