@@ -506,3 +506,4 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 .dialog--replay .dialog-actions { margin-top: .4rem; }
 .dialog--replay .button { min-height: 36px; }
 .dialog--replay::backdrop { background: #07141a25; }
+.brake-status { color: var(--contact); }

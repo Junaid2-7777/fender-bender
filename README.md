@@ -2,7 +2,20 @@
 
 Fender Bender is a 3D browser game about getting vehicles into tight spaces and getting them back out. You might park a compact car at the start of a shift, then come back to find a delivery van blocking the route you used to get in.
 
-**Status:** Design and planning. There is no playable build yet.
+## Play locally
+
+Requires Node.js 22.12+ and a browser with WebGL 2. In the repository directory, run:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. Select **Play**, choose **Car**, **SUV**, or **Truck + trailer**, and start the first Guided job. The campaign contains 90 playable jobs. Progress and options are saved in the current browser.
+
+Run `npm test` for the simulation and campaign checks. Run `npm run build` and `npm run preview` to verify the production build. The `dist/` directory can be served by a static web host.
+
+Vehicle GLBs in `public/models/` were made in Blender. Regenerate them with `blender -b -t 2 --python tools/generate-models.py`. The browser loads models for the selected job on demand. [Third-party licenses](public/licenses)
 
 ## Design documentation
 

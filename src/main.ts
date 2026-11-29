@@ -103,6 +103,7 @@ function renderGarage(note = '', focus?: string): void {
 
 function dialogContent(kind: Overlay, content: string, focusSelector = 'button'): void {
   if (!dialog.open) focusBeforeDialog = document.activeElement as HTMLElement | null
+  dialog.classList.remove('dialog--replay')
   overlay = kind
   dialog.innerHTML = content
   if (!dialog.open) dialog.showModal()
@@ -202,7 +203,10 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
     game?.dispose()
     game = undefined
     loadAttempt = undefined
-    gameError = 'Check your connection or try a lower graphics preset.'
+    const detail = error instanceof Error ? error.message : ''
+    gameError = /webgl|graphics context/i.test(detail)
+      ? 'Fender Bender needs a browser with WebGL 2 and hardware acceleration enabled.'
+      : 'Check your connection or choose Retry to load this job again.'
     showGameDialog()
   }
 }
@@ -314,7 +318,7 @@ function closeCurrentOverlay(): void {
   } else if (overlay === 'credits') closeDialog()
   else if (overlay === 'game') {
     if (game?.state === 'replay') game.finishReplay()
-    else if (game && !game.viewport && (game.state === 'paused' || game.state === 'brief' || game.state === 'phase')) game.start()
+    else if (game && !game.viewport && game.state === 'paused') game.start()
   }
 }
 
@@ -365,8 +369,14 @@ function activate(action: string, key = ''): void {
     case 'cancel-confirm': closeCurrentOverlay(); break
     case 'confirm': {
       if (confirmation === 'leave') renderGarage()
-      else if (confirmation === 'restart') game?.restart()
-      else if (confirmation === 'checkpoint') game?.restart(true)
+      else if (confirmation === 'restart') {
+        game?.restart()
+        showGameDialog()
+      }
+      else if (confirmation === 'checkpoint') {
+        game?.restart(true)
+        showGameDialog()
+      }
       else if (confirmation === 'reset') {
         save.done = {}
         save.lastLevel = undefined

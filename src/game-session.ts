@@ -32,6 +32,7 @@ export class GameSession {
   private readonly world: GameWorld
   private readonly lifetime = new AbortController()
   private frameId = 0
+  private needsRepaint = true
   private time = 0
   private accumulator = 0
   private lastDriveInput: DrivingInput = {}
@@ -61,6 +62,7 @@ export class GameSession {
     contactText: HTMLElement
     speed: HTMLElement
     precision: HTMLElement
+    brake: HTMLElement
   }
 
   constructor(
@@ -77,7 +79,7 @@ export class GameSession {
     this.nodes = {
       goal: get('#hud-goal'), status: get('#hud-status'), guide: get('#guide'),
       guideTitle: get('#guide-title'), guideCopy: get('#guide-copy'), contact: get('#contact'),
-      contactText: get('#contact-text'), speed: get('#speed'), precision: get('#precision-status'),
+      contactText: get('#contact-text'), speed: get('#speed'), precision: get('#precision-status'), brake: get('#brake-status'),
     }
     this.world = new GameWorld(get('#world'))
     this.world.setQuality(this.quality)
@@ -104,6 +106,7 @@ export class GameSession {
   refreshSettings(settings: Settings): void {
     const graphicsChanged = settings.graphics !== this.settings.graphics
     this.settings = settings
+    this.needsRepaint = true
     if (graphicsChanged) {
       this.quality = this.initialQuality()
       this.world.setQuality(this.quality)
@@ -265,6 +268,7 @@ export class GameSession {
 
   private setState(state: SessionState): void {
     this.state = state
+    this.needsRepaint = true
     this.neutral()
     this.events.change()
   }
@@ -282,8 +286,11 @@ export class GameSession {
     const dt = this.time ? Math.min(.08, (now - this.time) / 1000) : 0
     this.time = now
     if (this.state === 'driving' && !this.viewport) this.updateDriving(dt, now)
-    if (this.state !== 'restoring') this.draw(now)
-    this.updateHud(now)
+    if (this.state !== 'restoring' && (this.needsRepaint || this.state === 'driving' || this.state === 'replay')) {
+      this.draw(now)
+      this.updateHud(now)
+      this.needsRepaint = false
+    }
   }
 
   private updateDriving(dt: number, now: number): void {
@@ -408,7 +415,8 @@ export class GameSession {
       this.setText(this.nodes.contactText, sim.lastContact?.part === 'trailer' ? 'Trailer made contact' : 'Vehicle made contact')
     }
     this.setText(this.nodes.speed, `${Math.round(Math.abs(sim.speed) * 3.6)} km/h`)
-    this.nodes.precision.hidden = !this.lastDriveInput.precision
+    this.nodes.precision.hidden = !this.lastDriveInput.precision || !!this.lastDriveInput.brake
+    this.nodes.brake.hidden = !this.lastDriveInput.brake
     const gear = Math.abs(sim.speed) < .015 ? 'neutral' : sim.speed < 0 ? 'reverse' : 'forward'
     this.host.querySelectorAll<HTMLElement>('[data-gear]').forEach(node => {
       node.classList.toggle('is-active', node.dataset.gear === gear)

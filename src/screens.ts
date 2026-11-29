@@ -204,7 +204,7 @@ export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
       <div class="drive-hud">
         <div class="transmission" aria-label="Direction"><span data-gear="reverse">R</span><span data-gear="neutral" class="is-active">N</span><span data-gear="forward">D</span></div>
         <span id="speed" class="mono" aria-hidden="true">0 km/h</span>
-        <span id="precision-status" class="precision-status" hidden>Precision</span>
+        <span id="precision-status" class="precision-status" hidden>Precision</span><span id="brake-status" class="brake-status" hidden>Braking</span>
       </div>
       <div class="key-help" aria-hidden="true"><span><kbd>${safe(displayKey(settings.keys.left))}</kbd> <kbd>${safe(displayKey(settings.keys.right))}</kbd> Steer</span><span><kbd>${safe(displayKey(settings.keys.forward))}</kbd> <kbd>${safe(displayKey(settings.keys.reverse))}</kbd> Drive</span><span><kbd>${safe(displayKey(settings.keys.brake))}</kbd> Brake</span></div>
       <div class="touch-controls" aria-label="Touch driving">
