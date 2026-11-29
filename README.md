@@ -15,7 +15,7 @@ Open the local URL printed by Vite. Select **Play**, choose **Car**, **SUV**, or
 
 Run `npm test` for the simulation and campaign checks. Run `npm run build` and `npm run preview` to verify the production build. The `dist/` directory can be served by a static web host.
 
-Vehicle GLBs in `public/models/` were made in Blender. Regenerate them with `blender -b -t 2 --python tools/generate-models.py`. The browser loads models for the selected job on demand. [Third-party licenses](public/licenses)
+Vehicle GLBs in `public/models/` were made in Blender. Regenerate them with `blender -b -t 2 --python tools/generate-models.py`. The browser loads models for the selected job on demand. The menu stills are taken from the playable jobs and can be regenerated with `node tools/render-job-previews.mjs`. [Third-party licenses](public/licenses)
 
 ## Design documentation
 

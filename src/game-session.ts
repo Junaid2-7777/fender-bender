@@ -1,9 +1,10 @@
+import { pickCue, sameHintPose } from './coaching'
 import { Controls } from './controls'
 import type { DrivingInput } from './controls'
 import { GameAudio } from './audio'
 import { displayKey } from './settings'
 import type { Action, Settings } from './settings'
-import type { Cue, Point, Rectangle, Scenario } from './scenario-types'
+import type { Cue, Pose, Scenario } from './scenario-types'
 import { DrivingSimulation, SIMULATION_DT } from './simulation'
 import type { ReplayFrame, SweepSample } from './simulation'
 import { GameWorld } from './world/game-world'
@@ -11,20 +12,12 @@ import { GameWorld } from './world/game-world'
 type SessionState = 'brief' | 'driving' | 'paused' | 'phase' | 'results' | 'replay' | 'restoring'
 type Quality = 'low' | 'medium' | 'high'
 
-function distanceToZone(point: Point, zone: Rectangle): number {
-  const x = point.x - zone.x
-  const z = point.z - zone.z
-  const angle = zone.yaw ?? 0
-  const across = Math.cos(angle) * x - Math.sin(angle) * z
-  const along = Math.sin(angle) * x + Math.cos(angle) * z
-  return Math.hypot(Math.max(Math.abs(across) - zone.width / 2, 0), Math.max(Math.abs(along) - zone.length / 2, 0))
-}
-
 const touchMedia = window.matchMedia('(any-pointer: coarse)')
 
 export class GameSession {
   readonly simulation: DrivingSimulation
   readonly controls = new Controls()
+  private touchPads = new Map<number, { pad: HTMLElement; origin: HTMLElement }>()
   state: SessionState = 'brief'
   viewport: 'portrait' | 'small' | '' = ''
   touched = false
@@ -39,7 +32,7 @@ export class GameSession {
   private overview = false
   private guideCue?: Cue
   private hiddenCue?: Cue
-  private hint?: { cue: Cue; count: number; pose: Point }
+  private hint?: { cue: Cue; count: number; pose: Pose; step: number }
   private cachedPath?: SweepSample[]
   private lastPathAt = 0
   private shownGoal = ''
@@ -55,6 +48,7 @@ export class GameSession {
   private readonly nodes: {
     goal: HTMLElement
     status: HTMLElement
+    objectiveStep: HTMLElement
     guide: HTMLElement
     guideTitle: HTMLElement
     guideCopy: HTMLElement
@@ -77,7 +71,7 @@ export class GameSession {
     this.simulation = new DrivingSimulation(scenario)
     const get = (selector: string) => host.querySelector<HTMLElement>(selector)!
     this.nodes = {
-      goal: get('#hud-goal'), status: get('#hud-status'), guide: get('#guide'),
+      goal: get('#hud-goal'), status: get('#hud-status'), objectiveStep: get('#hud-step'), guide: get('#guide'),
       guideTitle: get('#guide-title'), guideCopy: get('#guide-copy'), contact: get('#contact'),
       contactText: get('#contact-text'), speed: get('#speed'), precision: get('#precision-status'), brake: get('#brake-status'),
     }
@@ -158,10 +152,13 @@ export class GameSession {
     if (this.state !== 'driving' || this.scenario.assistance !== 'hint') return
     this.neutral()
     const pose = this.simulation.pose
-    const cue = this.pickCue(this.simulation.phase.hints, false)
+    const sim = this.simulation
+    const cue = pickCue(sim.phase.hints, pose, sim.stepIndex, 'hint', sim.feedback?.kind)
     if (!cue) return
-    const repeat = this.hint?.cue === cue && Math.hypot(pose.x - this.hint.pose.x, pose.z - this.hint.pose.z) < 1.1
-    this.hint = { cue, count: repeat ? this.hint!.count + 1 : 1, pose: { x: pose.x, z: pose.z } }
+    const existing = this.hint
+    const repeat = existing?.cue === cue && existing.step === sim.stepIndex && sameHintPose(existing.pose, pose)
+    this.hint = { cue, count: repeat ? existing!.count + 1 : 1, pose: { ...pose }, step: sim.stepIndex }
+    this.lastPathAt = 0
     this.simulation.recordHint()
   }
 
@@ -223,16 +220,34 @@ export class GameSession {
     }, { signal })
     window.addEventListener('resize', this.measureViewport, { signal })
     window.visualViewport?.addEventListener('resize', this.measureViewport, { signal })
-    window.addEventListener('pointerup', event => this.controls.releasePointer(event.pointerId), { signal })
-    window.addEventListener('pointercancel', event => this.controls.releasePointer(event.pointerId), { signal })
-    this.host.addEventListener('lostpointercapture', event => this.controls.releasePointer(event.pointerId), { signal })
+    const endTouch = (event: PointerEvent) => {
+      this.touchPads.delete(event.pointerId)
+      this.controls.releasePointer(event.pointerId)
+    }
+    window.addEventListener('pointerup', endTouch, { signal })
+    window.addEventListener('pointercancel', endTouch, { signal })
+    this.host.addEventListener('lostpointercapture', endTouch, { signal })
     this.host.addEventListener('pointerdown', event => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-hold]')
       if (!button || this.state !== 'driving' || this.viewport) return
       if (event.pointerType === 'mouse' && event.button !== 0) return
       event.preventDefault()
+      const pad = button.parentElement!
+      this.touchPads.set(event.pointerId, { pad, origin: button })
       button.setPointerCapture(event.pointerId)
       this.controls.pointer(event.pointerId, button.dataset.hold as Action)
+    }, { signal })
+    this.host.addEventListener('pointermove', event => {
+      const contact = this.touchPads.get(event.pointerId)
+      if (!contact || this.state !== 'driving' || this.viewport) return
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>('button[data-hold]')
+      const steering = contact.pad.classList.contains('touch-steering')
+      const samePad = target && target.parentElement === contact.pad
+      if (samePad && (steering || target === contact.origin || target.dataset.hold === 'brake')) {
+        this.controls.pointer(event.pointerId, target.dataset.hold as Action)
+      } else {
+        this.controls.releasePointer(event.pointerId)
+      }
     }, { signal })
     this.host.addEventListener('webglcontextlost', event => {
       event.preventDefault()
@@ -275,6 +290,7 @@ export class GameSession {
 
   private neutral(): void {
     this.controls.clear()
+    this.touchPads.clear()
     this.simulation.halt()
     this.lastDriveInput = {}
     this.accumulator = 0
@@ -309,7 +325,7 @@ export class GameSession {
       this.contactCount = this.simulation.contactCount
       this.contactPhase = this.simulation.phaseIndex
       this.contactUntil = now + 4200
-      this.audio.play('contact')
+      this.audio.play('contact', this.simulation.lastContact)
     }
     if (this.simulation.complete) {
       this.audio.play('finish')
@@ -321,7 +337,7 @@ export class GameSession {
       this.overview = false
       this.setState('phase')
     } else {
-      this.audio.drive(this.simulation.speed, true)
+      this.audio.drive(this.simulation.speed, true, this.scenario.mode)
       this.samplePerformance(dt)
     }
   }
@@ -339,28 +355,26 @@ export class GameSession {
     this.world.setQuality('low')
   }
 
-  private pickCue(cues: Cue[], guided: boolean): Cue | undefined {
-    const available = cues.filter(cue => cue.step === undefined || cue.step === this.simulation.stepIndex)
-    const pose = this.simulation.pose
-    const zoned = available.filter(cue => cue.near || (!guided && cue.focus))
-    const closest = zoned.map(cue => {
-      const zone = (cue.near || cue.focus)!
-      return { cue, distance: distanceToZone(pose, zone), size: zone.width * zone.length }
-    }).sort((a, b) => a.distance - b.distance || a.size - b.size)
-    return closest.find(item => item.distance < (guided ? .03 : 2))?.cue
-      ?? available.find(cue => !cue.near) ?? closest[0]?.cue
-  }
-
   private draw(now: number): void {
     const sim = this.simulation
-    this.guideCue = this.scenario.assistance === 'guided' ? this.pickCue(sim.phase.cues, true) : undefined
-    const guided = this.guideCue && this.guideCue !== this.hiddenCue ? this.guideCue : undefined
+    if (this.hint && this.hint.step !== sim.stepIndex) this.hint = undefined
+    this.guideCue = this.scenario.assistance === 'guided'
+      ? pickCue(sim.phase.cues, sim.pose, sim.stepIndex, 'guided', sim.feedback?.kind)
+      : undefined
+    if (this.guideCue && this.hiddenCue !== this.guideCue) this.hiddenCue = undefined
+    const guided = this.guideCue && !this.hiddenCue ? this.guideCue : undefined
     const cue = this.state === 'driving' ? guided || this.hint?.cue : undefined
-    const predicts = cue && (guided || (this.hint?.count ?? 0) >= 2)
+    const followUp = !guided && (this.hint?.count ?? 0) >= 2
+    const predicts = cue && cue.preview !== 'off' && (guided || followUp)
     if (!predicts) this.cachedPath = undefined
     else if (now - this.lastPathAt > 83) {
       const moving = this.lastDriveInput.forward || this.lastDriveInput.reverse
-      this.cachedPath = sim.predictSweep(moving ? { ...this.lastDriveInput, precision: true } : undefined)
+      const direction = cue.preview
+      const stationaryInput = direction ? {
+        forward: direction === 'forward', reverse: direction === 'reverse',
+        steer: sim.steering / this.scenario.vehicle.maxSteer, precision: true,
+      } : undefined
+      this.cachedPath = sim.predictSweep(moving ? { ...this.lastDriveInput, precision: true } : stationaryInput)
       this.lastPathAt = now
     }
     const contact = sim.lastContact
@@ -375,7 +389,7 @@ export class GameSession {
       highContrast: this.settings.highContrast,
       reducedMotion: this.settings.reducedMotion,
     })
-    this.updateGuide(cue, !!guided)
+    this.updateGuide(cue, !!guided, followUp)
   }
 
   private replayFrame(now: number): ReplayFrame | undefined {
@@ -387,12 +401,12 @@ export class GameSession {
     return this.replay.frames.find(frame => frame.time >= first.time + elapsed) ?? last
   }
 
-  private updateGuide(cue: Cue | undefined, guided: boolean): void {
+  private updateGuide(cue: Cue | undefined, guided: boolean, followUp: boolean): void {
     const { guide, guideTitle, guideCopy } = this.nodes
     guide.hidden = !cue
     if (cue) {
-      this.setText(guideTitle, guided ? 'Coach' : 'Hint')
-      this.setText(guideCopy, cue.text)
+      this.setText(guideTitle, guided ? 'Coach' : followUp ? 'Next move' : 'Hint')
+      this.setText(guideCopy, followUp ? cue.followUp ?? cue.text : cue.text)
     }
     const coachButton = this.host.querySelector<HTMLElement>('#coach-button')
     if (coachButton) coachButton.hidden = this.state !== 'driving' || !this.hiddenCue || this.hiddenCue !== this.guideCue
@@ -405,19 +419,28 @@ export class GameSession {
       this.shownGoal = this.goalLabel
       this.nodes.goal.textContent = this.shownGoal
     }
-    const notice = sim.feedback?.kind === 'contact' ? '' : sim.feedback?.message ?? ''
+    const showContact = this.canReplay && now <= this.contactUntil && this.state === 'driving'
+    const goals = sim.phase.goals.length
+    const phases = this.scenario.phases.length
+    let step = ''
+    if (phases > 1) step = 'Part ' + (sim.phaseIndex + 1) + '/' + phases
+    if (goals > 1) step += (step ? ' · ' : '') + (Math.min(sim.stepIndex + 1, goals) + '/' + goals)
+    this.setText(this.nodes.objectiveStep, step)
+    const notice = sim.feedback?.kind === 'contact' && showContact ? '' : sim.feedback?.message ?? ''
+    this.nodes.status.classList.toggle('hud-status--contact', sim.feedback?.kind === 'contact')
     if (this.shownFeedback !== notice) {
       this.shownFeedback = notice
       this.nodes.status.textContent = notice
     }
-    this.nodes.contact.hidden = !(this.canReplay && now <= this.contactUntil && this.state === 'driving')
-    if (!this.nodes.contact.hidden) {
-      this.setText(this.nodes.contactText, sim.lastContact?.part === 'trailer' ? 'Trailer made contact' : 'Vehicle made contact')
-    }
+    this.nodes.contact.hidden = !showContact
+    if (showContact) this.setText(this.nodes.contactText, sim.lastContact?.message ?? 'Vehicle made contact')
     this.setText(this.nodes.speed, `${Math.round(Math.abs(sim.speed) * 3.6)} km/h`)
     this.nodes.precision.hidden = !this.lastDriveInput.precision || !!this.lastDriveInput.brake
     this.nodes.brake.hidden = !this.lastDriveInput.brake
     const gear = Math.abs(sim.speed) < .015 ? 'neutral' : sim.speed < 0 ? 'reverse' : 'forward'
+    const transmission = this.host.querySelector('.transmission')
+    const motion = gear === 'neutral' ? 'Stopped' : gear === 'reverse' ? 'Reversing' : 'Moving forward'
+    if (transmission?.getAttribute('aria-label') !== motion) transmission?.setAttribute('aria-label', motion)
     this.host.querySelectorAll<HTMLElement>('[data-gear]').forEach(node => {
       node.classList.toggle('is-active', node.dataset.gear === gear)
     })

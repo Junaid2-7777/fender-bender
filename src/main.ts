@@ -4,13 +4,14 @@ import '@fontsource-variable/dm-sans'
 import './styles.css'
 import { campaignFamilies, findScenarioMeta, loadScenario } from './campaign'
 import { GameAudio } from './audio'
-import { actionLabels, defaultKeys, displayKey, readSave, writeSave } from './settings'
-import type { Action, Settings } from './settings'
+import { actionLabels, canStoreSave, defaultKeys, isSaveStorageKey, readSave, recordCompletion, refreshSave, resetProgress, saveSelection, saveSettings } from './settings'
+import type { Action, Settings, SettingsPatch } from './settings'
 import type { GameSession } from './game-session'
 import type { Graphics, ScenarioMeta, VehicleClass } from './scenario-types'
-import { assistanceInfo, bindings, button, classInfo, gameScreen, garage, home, lockReason, options, safe } from './screens'
+import { assistanceInfo, bindings, button, classInfo, drivingControls, gameScreen, garage, home, options, safe } from './screens'
+import { lockReason, rememberedFamily } from './progress'
 
-type Overlay = 'options' | 'bindings' | 'credits' | 'confirm' | 'game' | ''
+type Overlay = 'options' | 'bindings' | 'credits' | 'controls' | 'confirm' | 'game' | ''
 type Confirmation = 'restart' | 'leave' | 'reset' | 'checkpoint'
 
 const app = document.querySelector<HTMLElement>('#app')!
@@ -22,26 +23,24 @@ app.append(page, dialog)
 
 const save = readSave()
 const audio = new GameAudio(save.settings)
-let storageAvailable = writeSave(save)
+let storageAvailable = canStoreSave()
 let view: 'home' | 'garage' | 'game' = 'home'
 let overlay: Overlay = ''
 let confirmation: Confirmation | undefined
 let waitingForKey: Action | undefined
 let activeClass = save.lastClass || 'car'
-let activeFamily = findScenarioMeta(save.lastLevel || '')?.family ?? ''
-let familyScroll = 0
+let activeFamily = rememberedFamily(familiesFor(activeClass), activeClass, save)
+const familyScroll: Partial<Record<VehicleClass, number>> = {}
 let game: GameSession | undefined
 let loadAttempt: AbortController | undefined
 let gameError = ''
 let currentMeta: ScenarioMeta | undefined
+let runAfterReset = false
+let runGeneration: string | undefined
 let focusBeforeDialog: HTMLElement | null = null
 
 const touch = matchMedia('(any-pointer: coarse)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-
-function persist(): void {
-  storageAvailable = writeSave(save)
-}
 
 function applySettings(): void {
   const root = document.documentElement
@@ -66,6 +65,8 @@ function exitGame(): void {
   game = undefined
   currentMeta = undefined
   gameError = ''
+  runAfterReset = false
+  runGeneration = undefined
 }
 
 function renderHome(focus = false): void {
@@ -80,18 +81,22 @@ function renderHome(focus = false): void {
 function renderGarage(note = '', focus?: string): void {
   const wasGame = view === 'game'
   const currentList = page.querySelector<HTMLElement>('.family-list')
-  if (currentList) familyScroll = currentList.scrollTop
+  const outgoingClass = currentList?.dataset.mode as VehicleClass | undefined
+  if (currentList && outgoingClass) familyScroll[outgoingClass] = currentList.scrollTop
   const validFamilies = familiesFor(activeClass)
   if (!validFamilies.some(item => item.id === activeFamily)) {
-    activeFamily = validFamilies[0].id
-    familyScroll = 0
+    activeFamily = rememberedFamily(validFamilies, activeClass, save)
   }
   if (wasGame) exitGame()
   closeDialog(false)
   view = 'garage'
   page.innerHTML = garage(activeClass, activeFamily, campaignFamilies, save, note)
   const list = page.querySelector<HTMLElement>('.family-list')!
-  list.scrollTop = familyScroll
+  list.scrollTop = familyScroll[activeClass] ?? 0
+  const selected = list.querySelector<HTMLElement>('[aria-pressed="true"]')
+  if (selected && (selected.offsetTop < list.scrollTop || selected.offsetTop + selected.offsetHeight > list.scrollTop + list.clientHeight)) {
+    list.scrollTop = Math.max(0, selected.offsetTop - list.clientHeight + selected.offsetHeight)
+  }
   if (focus) {
     page.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true })
   } else if (wasGame) {
@@ -119,7 +124,7 @@ function closeDialog(restoreFocus = true): void {
 }
 
 function panel(label: string, title: string, content: string, actions: string): string {
-  return `<p class="modal-tag">${label}</p><h2 id="dialog-title">${safe(title)}</h2>${content}<div class="dialog-actions">${actions}</div>`
+  return `<div class="panel-title"><h2 id="dialog-title">${safe(title)}</h2>${label ? `<p class="modal-tag">${safe(label)}</p>` : ''}</div>${content}<div class="dialog-actions">${actions}</div>`
 }
 
 function showOptions(): void {
@@ -132,9 +137,17 @@ function afterOptions(): void {
   else closeDialog()
 }
 
+function showControls(): void {
+  const isTouch = touch.matches || navigator.maxTouchPoints > 0
+  dialogContent('controls', panel('', 'Driving controls',
+    '<p>Steer while moving forward or back. Release the movement control to slow down.</p>'
+      + drivingControls(save.settings, isTouch),
+    button('close', 'Back to pause', { primary: true })))
+}
+
 function showCredits(): void {
-  dialogContent('credits', panel('Fender Bender', 'Credits',
-    '<p>Built by Junaid.</p><p>Original Blender vehicle models, miniature streets, and synthesized game audio. Title art generated with OpenAI ImageGen.</p><p>Made with Three.js and Vite. Typeset in Barlow Condensed and DM Sans.</p><p><a href="https://github.com/Junaid2-7777/fender-bender" target="_blank" rel="noopener">View the source on GitHub ↗</a></p>',
+  dialogContent('credits', panel('', 'Credits',
+    '<p>Built by Junaid.</p><p>The title diorama and the driving scenes use the same original Blender models. The score and sound effects were made for the game.</p><p>Made with Three.js and Vite. Typeset in Barlow Condensed and DM Sans.</p><p><a href="https://github.com/Junaid2-7777/fender-bender" target="_blank" rel="noopener">View the source on GitHub ↗</a></p>',
     button('close', 'Back to menu', { primary: true })))
 }
 
@@ -147,7 +160,7 @@ function showConfirm(action: Confirmation): void {
     : action === 'checkpoint'
       ? 'Return to the latest checkpoint. Contacts from this attempt stay on the record.'
       : 'The current attempt will be discarded. Completed jobs stay saved.'
-  dialogContent('confirm', panel('Confirm', name, `<p>${detail}</p>`,
+  dialogContent('confirm', panel('', name, `<p>${detail}</p>`,
     button('cancel-confirm', 'Cancel') + button('confirm', reset ? 'Reset progress' : action === 'leave' ? 'Leave job' : 'Restart', { primary: true })))
 }
 
@@ -158,6 +171,7 @@ function loadDialog(meta: ScenarioMeta): void {
 }
 
 async function openJob(meta: ScenarioMeta): Promise<void> {
+  refreshSave(save)
   const reason = lockReason(meta, familiesFor(meta.mode), save)
   if (reason) {
     renderGarage(reason, meta.id)
@@ -167,9 +181,8 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
   currentMeta = meta
   activeClass = meta.mode
   activeFamily = meta.family
-  save.lastClass = meta.mode
-  save.lastLevel = meta.id
-  persist()
+  storageAvailable = saveSelection(save, { lastClass: meta.mode, lastLevel: meta.id, lastFamily: { [meta.mode]: meta.family } })
+  runGeneration = save.progressGeneration
   const controller = new AbortController()
   loadAttempt = controller
   view = 'game'
@@ -182,9 +195,12 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
     stage.tabIndex = -1
     const candidate = new Session(scenario, stage, save.settings, audio, {
       change: () => {
-        if (overlay === 'game' || !overlay) showGameDialog()
+        if (overlay === 'game' || !overlay) {
+          if (candidate.state === 'paused') applySettings()
+          showGameDialog()
+        }
       },
-      finish: recordCompletion,
+      finish: session => storeCompletion(session, runGeneration),
     })
     game = candidate
     await candidate.load(controller.signal, fraction => {
@@ -211,15 +227,27 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
   }
 }
 
-function recordCompletion(session: GameSession): void {
-  const { simulation, scenario } = session
-  const candidate = { clean: simulation.clean, contacts: simulation.contactCount, hints: simulation.hintCount }
-  const previous = save.done[scenario.id]
-  if (!previous || Number(candidate.clean) > Number(previous.clean) || candidate.contacts < previous.contacts
-    || (candidate.contacts === previous.contacts && candidate.hints < previous.hints)) {
-    save.done[scenario.id] = candidate
+function storeCompletion(session: GameSession, attemptGeneration?: string): void {
+  const sim = session.simulation
+  storageAvailable = recordCompletion(save, session.scenario.id, {
+    clean: sim.clean, contacts: sim.contactCount, hints: sim.hintCount,
+  }, attemptGeneration)
+  runAfterReset = !!attemptGeneration && attemptGeneration !== save.progressGeneration
+}
+
+function restartJob(fromCheckpoint = false): void {
+  if (!game) return
+  if (!fromCheckpoint) {
+    refreshSave(save)
+    const reason = lockReason(game.scenario, familiesFor(game.scenario.mode), save)
+    if (reason) {
+      renderGarage(reason)
+      return
+    }
+    runGeneration = save.progressGeneration
+    runAfterReset = false
   }
-  persist()
+  game.restart(fromCheckpoint)
 }
 
 function upcoming(meta: ScenarioMeta): { nextVariant?: ScenarioMeta; nextFamily?: ScenarioMeta } {
@@ -227,9 +255,10 @@ function upcoming(meta: ScenarioMeta): { nextVariant?: ScenarioMeta; nextFamily?
   const familyIndex = classFamilies.findIndex(family => family.id === meta.family)
   const variants = classFamilies[familyIndex].variants
   const index = variants.findIndex(item => item.id === meta.id)
+  const unlocked = (item?: ScenarioMeta) => item && !lockReason(item, classFamilies, save) ? item : undefined
   return {
-    nextVariant: variants[index + 1],
-    nextFamily: index > 0 ? classFamilies[familyIndex + 1]?.variants[0] : undefined,
+    nextVariant: unlocked(variants[index + 1]),
+    nextFamily: index > 0 ? unlocked(classFamilies[familyIndex + 1]?.variants[0]) : undefined,
   }
 }
 
@@ -259,10 +288,9 @@ function showGameDialog(): void {
     game.host.focus({ preventScroll: true })
   } else if (game.state === 'brief') {
     const isTouch = touch.matches || navigator.maxTouchPoints > 0
-    const keys = save.settings.keys
-    const controls = isTouch ? 'Hold a steering arrow and D or R together. Stop brakes. Slow toggles precision speed.'
-      : `${safe(displayKey(keys.left))} / ${safe(displayKey(keys.right))} steer. ${safe(displayKey(keys.forward))} / ${safe(displayKey(keys.reverse))} drive. ${safe(displayKey(keys.brake))} brakes. Hold ${safe(displayKey(keys.precision))} for precision speed.`
-    const introduction = meta.assistance === 'guided' ? `<p>${controls}</p>` : ''
+    const firstRun = meta.assistance === 'guided'
+      && !familiesFor(meta.mode).some(family => family.variants.some(variant => save.done[variant.id]))
+    const introduction = firstRun ? drivingControls(save.settings, isTouch) : ''
     dialogContent('game', panel(tag, meta.place, `<p>${safe(meta.objective)}</p>${introduction}`,
       button('start-drive', 'Start driving', { primary: true }) + button('level-select', 'Level select')))
   } else if (game.state === 'phase') {
@@ -272,16 +300,18 @@ function showGameDialog(): void {
     const { nextVariant, nextFamily } = upcoming(meta)
     const next = nextVariant ? button('next-variant', `Next scenario · ${assistanceInfo[nextVariant.assistance].title}`, { primary: true }) : ''
     const family = nextFamily ? button('next-family', 'Next family', { primary: !nextVariant }) : ''
-    const record = `<p>${safe(meta.place)}</p><dl class="result-stats"><div><dt>Contacts</dt><dd>${sim.contactCount}</dd></div><div><dt>Hints requested</dt><dd>${sim.hintCount}</dd></div></dl>`
-    dialogContent('game', panel(tag, sim.clean ? 'Clean run' : 'Job complete', record,
-      next + family + button('retry', 'Retry') + button('level-select', 'Level select')))
+    const record = `<p>${safe(meta.place)}</p><dl class="result-stats"><div><dt>Contacts</dt><dd>${sim.contactCount}</dd></div>${meta.assistance === 'hint' ? `<div><dt>Hints requested</dt><dd>${sim.hintCount}</dd></div>` : ''}</dl>`
+    const retry = lockReason(meta, familiesFor(meta.mode), save) ? '' : button('retry', 'Retry')
+    const resetNote = runAfterReset ? '<p>Progress was reset while this job was open. Start a fresh attempt to save a new result.</p>' : ''
+    dialogContent('game', panel(tag, sim.clean ? 'Clean run' : 'Job complete', record + resetNote,
+      next + family + retry + button('level-select', 'Level select')))
   } else if (game.state === 'restoring') {
     dialogContent('game', panel(tag, 'Graphics interrupted',
       '<p>The driving scene is paused. If the view stays unavailable, reload the job or return to the level list.</p>',
       button('retry-load', 'Reload job', { primary: true }) + button('level-select', 'Level select')))
   } else if (game.state === 'replay') {
     dialogContent('game', panel(tag, 'Contact replay',
-      `<p>${sim.lastContact?.part === 'trailer' ? 'The trailer' : 'The vehicle'} made contact at the marked point.</p>`,
+      `<p>${safe(sim.lastContact?.message ?? 'Vehicle made contact')}.</p>`,
       button('close-replay', 'Close replay', { primary: true })),
     )
     dialog.classList.add('dialog--replay')
@@ -290,7 +320,7 @@ function showGameDialog(): void {
       button('start-drive', 'Resume', { primary: true }) + button('restart', 'Restart')
       + (sim.phaseIndex > 0 ? button('checkpoint', 'Restart checkpoint') : '')
       + (game.canReplay ? button('replay', 'Replay contact') : '')
-      + button('options', 'Options') + button('level-select', 'Level select')))
+      + button('controls', 'Controls') + button('options', 'Options') + button('level-select', 'Level select')))
   }
 }
 
@@ -312,6 +342,7 @@ function closeCurrentOverlay(): void {
   dialog.classList.remove('dialog--replay')
   if (overlay === 'options') afterOptions()
   else if (overlay === 'bindings') showOptions()
+  else if (overlay === 'controls') showGameDialog()
   else if (overlay === 'confirm') {
     if (confirmation === 'reset') showOptions()
     else showGameDialog()
@@ -334,15 +365,17 @@ function activate(action: string, key = ''): void {
     case 'class':
       if (!Object.hasOwn(classInfo, key)) break
       activeClass = key as VehicleClass
-      save.lastClass = activeClass
-      persist()
-      page.querySelector<HTMLElement>('.family-list')?.scrollTo(0, 0)
+      activeFamily = rememberedFamily(familiesFor(activeClass), activeClass, save)
+      storageAvailable = saveSelection(save, { lastClass: activeClass })
       renderGarage('', key)
       break
     case 'family':
+      if (!familiesFor(activeClass).some(family => family.id === key)) break
       activeFamily = key
+      storageAvailable = saveSelection(save, { lastFamily: { [activeClass]: key } })
       renderGarage('', key)
       break
+    case 'continue':
     case 'scenario': {
       const scenario = findScenarioMeta(key)
       if (scenario) void openJob(scenario)
@@ -350,6 +383,7 @@ function activate(action: string, key = ''): void {
     }
     case 'options': showOptions(); break
     case 'credits': showCredits(); break
+    case 'controls': showControls(); break
     case 'close': closeCurrentOverlay(); break
     case 'bindings': dialogContent('bindings', bindings(save.settings)); break
     case 'rebind':
@@ -358,8 +392,7 @@ function activate(action: string, key = ''): void {
       break
     case 'reset-bindings':
       waitingForKey = undefined
-      save.settings = { ...save.settings, keys: { ...defaultKeys } }
-      persist()
+      storageAvailable = saveSettings(save, { keys: defaultKeys })
       applySettings()
       dialogContent('bindings', bindings(save.settings, undefined, 'Default bindings restored.'))
       break
@@ -370,17 +403,16 @@ function activate(action: string, key = ''): void {
     case 'confirm': {
       if (confirmation === 'leave') renderGarage()
       else if (confirmation === 'restart') {
-        game?.restart()
+        restartJob()
         showGameDialog()
       }
       else if (confirmation === 'checkpoint') {
-        game?.restart(true)
+        restartJob(true)
         showGameDialog()
       }
       else if (confirmation === 'reset') {
-        save.done = {}
-        save.lastLevel = undefined
-        persist()
+        storageAvailable = resetProgress(save)
+        activeFamily = familiesFor(activeClass)[0]?.id ?? ''
         if (view === 'garage') renderGarage()
         else if (view === 'home') renderHome()
         showOptions()
@@ -399,10 +431,10 @@ function activate(action: string, key = ''): void {
     case 'pause': game?.pause(); break
     case 'restart':
       if (game?.touched) showConfirm('restart')
-      else game?.restart()
+      else restartJob()
       break
     case 'checkpoint': showConfirm('checkpoint'); break
-    case 'retry': game?.restart(); break
+    case 'retry': restartJob(); break
     case 'hint': game?.hintAction(); break
     case 'coach': game?.openCoach(); break
     case 'dismiss-guide': game?.dismissGuide(); break
@@ -434,7 +466,7 @@ function updateSetting(event: Event): void {
   if (!(node instanceof HTMLInputElement || node instanceof HTMLSelectElement)) return
   const name = node.dataset.setting as keyof Settings | undefined
   if (!name) return
-  let patch: Partial<Settings> = {}
+  let patch: SettingsPatch = {}
   if (name === 'graphics') patch = { graphics: node.value as Graphics }
   else if (node instanceof HTMLInputElement && node.type === 'checkbox') patch = { [name]: node.checked }
   else if (node instanceof HTMLInputElement && node.type === 'range') {
@@ -442,8 +474,7 @@ function updateSetting(event: Event): void {
     const output = node.nextElementSibling
     if (output) output.textContent = `${node.value}%`
   }
-  save.settings = { ...save.settings, ...patch }
-  persist()
+  storageAvailable = saveSettings(save, patch)
   applySettings()
 }
 
@@ -454,6 +485,30 @@ dialog.addEventListener('change', updateSetting)
 dialog.addEventListener('cancel', event => {
   event.preventDefault()
   closeCurrentOverlay()
+})
+let refreshingSave = false
+window.addEventListener('storage', event => {
+  if (!isSaveStorageKey(event.key) || refreshingSave) return
+  refreshingSave = true
+  requestAnimationFrame(() => {
+    refreshingSave = false
+    storageAvailable = refreshSave(save)
+    if (view === 'game') {
+      if (game?.state === 'driving' || game?.state === 'replay') return
+      applySettings()
+      if (overlay === 'game' && game?.state === 'results') showGameDialog()
+    } else {
+      applySettings()
+      if (view === 'garage' && !dialog.open) {
+        const focus = (document.activeElement as HTMLElement | null)?.dataset.key
+        renderGarage('', focus)
+      } else if (view === 'home') {
+        const total = Object.keys(save.done).length
+        const progress = page.querySelector('#title-progress')
+        if (progress) progress.textContent = total ? total + ' of 90 jobs complete' : '90 driving jobs'
+      }
+    }
+  })
 })
 touch.addEventListener('change', applySettings)
 reducedMotion.addEventListener('change', applySettings)
@@ -468,7 +523,7 @@ window.addEventListener('keydown', event => {
     dialogContent('bindings', bindings(save.settings, undefined, 'Binding unchanged.'), `[data-key="${action}"]`)
     return
   }
-  if (event.altKey || event.ctrlKey || event.metaKey || event.code === 'Tab' || /^(Alt|Meta|Control|CapsLock)/.test(event.code)) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.code === 'Tab' || /^(Alt|Meta|Control|CapsLock|F\d+$|Unidentified)/.test(event.code)) {
     dialogContent('bindings', bindings(save.settings, action, 'Choose a movement key or another single key.'), `[data-key="${action}"]`)
     return
   }
@@ -477,8 +532,7 @@ window.addEventListener('keydown', event => {
     dialogContent('bindings', bindings(save.settings, action, `${actionLabels[conflict]} already uses that key.`), `[data-key="${action}"]`)
     return
   }
-  save.settings = { ...save.settings, keys: { ...save.settings.keys, [action]: event.code } }
-  persist()
+  storageAvailable = saveSettings(save, { keys: { [action]: event.code } })
   applySettings()
   waitingForKey = undefined
   dialogContent('bindings', bindings(save.settings, undefined, 'Binding saved.'), `[data-key="${action}"]`)

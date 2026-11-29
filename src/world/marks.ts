@@ -22,6 +22,33 @@ function frame(group: Group, width: number, length: number, thickness: number, a
   }
 }
 
+function bracket(group: Group, width: number, length: number, size: number, material: MeshBasicMaterial): void {
+  const thickness = .115
+  const horizontal = Math.min(width * .34, size)
+  const vertical = Math.min(length * .34, size)
+  for (const x of [-1, 1]) {
+    for (const z of [-1, 1]) {
+      line(group, x * (width - horizontal) / 2, z * (length - thickness) / 2, horizontal, thickness, .058, material)
+      line(group, x * (width - thickness) / 2, z * (length - vertical) / 2, thickness, vertical, .058, material)
+    }
+  }
+}
+
+function connect(parent: Group, from: Point, to: Point, material: MeshBasicMaterial): void {
+  const dx = to.x - from.x
+  const dz = to.z - from.z
+  const length = Math.hypot(dx, dz)
+  if (length < .002) return
+  const dash = line(parent, (from.x + to.x) / 2, (from.z + to.z) / 2, .05, length + .01, .047, material)
+  dash.rotation.y = Math.atan2(dx, dz)
+}
+
+function flank(body: Rectangle, side: number): Point {
+  const yaw = body.yaw ?? 0
+  const offset = body.width / 2 * side
+  return { x: body.x + Math.cos(yaw) * offset, z: body.z - Math.sin(yaw) * offset }
+}
+
 function flat(color: string, opacity = 1): MeshBasicMaterial {
   return new MeshBasicMaterial({ color, opacity, transparent: opacity !== 1, depthWrite: opacity === 1, toneMapped: false })
 }
@@ -68,7 +95,8 @@ export class Marks {
   private readonly stripe = flat('#eac787', 0.68)
   private readonly focusInk = flat('#f3d799', 0.91)
   private readonly traceInk = flat('#b1efc9', 0.65)
-  private readonly pathInk = flat('#b0ddc6', 0.22)
+  private readonly pathInk = flat('#b0ddc6', 0.40)
+  private readonly ghostInk = flat('#b0ddc6', 0.19)
   private readonly hitInk = flat('#fa9a7f')
   private readonly glyphs = new Map<string, MeshBasicMaterial>()
   private goalSet?: readonly Goal[]
@@ -90,6 +118,7 @@ export class Marks {
     this.paper.color.set(high ? '#ffe451' : '#f4d78b')
     this.focusInk.color.set(high ? '#ffdb58' : '#f3d799')
     this.traceInk.opacity = high ? 0.89 : 0.65
+    this.pathInk.opacity = high ? .66 : .40
     this.weakGoal.opacity = high ? 0.67 : 0.47
   }
 
@@ -186,10 +215,12 @@ export class Marks {
   showFocus(zone?: Rectangle): void {
     if (this.assistFocus === zone) return
     this.assistFocus = zone
+    for (const group of this.focus.children) if (group instanceof Group) clearInstances(group)
     this.focus.clear()
     if (!zone) return
     const group = inZone(zone)
-    frame(group, zone.width, zone.length, 0.208, 0.058, this.focusInk)
+    bracket(group, zone.width, zone.length, .72, this.focusInk)
+    batchLines(group)
     this.focus.add(group)
   }
 
@@ -197,12 +228,26 @@ export class Marks {
     if (this.assistPath === sweep) return
     this.assistPath = sweep
     clearInstances(this.path)
-    if (!sweep?.length) return
-    const stride = Math.max(1, Math.ceil((sweep.length - 1) / 6))
-    for (let index = stride; index < sweep.length; index += stride) {
-      sweep[index].bodies?.forEach((body) => {
+    if (!sweep || sweep.length < 2) return
+    const tail = sweep.length - 1
+    const stride = Math.max(1, Math.floor(tail / 12))
+    const previewSteps = new Set([Math.max(1, Math.round(tail / 2)), tail])
+    const railSteps = Array.from({ length: Math.floor(tail / stride) }, (_, index) => (index + 1) * stride)
+    if (railSteps.at(-1) !== tail) railSteps.push(tail)
+    let previous = sweep[0].bodies
+    for (const index of railSteps) {
+      const bodies = sweep[index].bodies
+      bodies?.forEach((body, bodyIndex) => {
+        const old = previous?.[bodyIndex]
+        if (old) for (const side of [-1, 1]) connect(this.path, flank(old, side), flank(body, side), this.pathInk)
+      })
+      previous = bodies
+    }
+    for (const index of previewSteps) {
+      sweep[index]?.bodies?.forEach(body => {
         const group = inZone(body)
-        frame(group, body.width, body.length, 0.079, 0.049, index >= sweep.length - stride ? this.traceInk : this.pathInk)
+        if (index === tail) bracket(group, body.width, body.length, .48, this.traceInk)
+        else frame(group, body.width, body.length, .055, .049, this.ghostInk)
         this.path.add(group)
       })
     }
@@ -217,10 +262,11 @@ export class Marks {
   dispose(): void {
     clearInstances(this.goals)
     clearInstances(this.path)
+    for (const group of this.focus.children) if (group instanceof Group) clearInstances(group)
     for (const material of this.glyphs.values()) {
       material.map?.dispose()
       material.dispose()
     }
-    for (const material of [this.goalInk, this.paper, this.weakGoal, this.wash, this.stripe, this.focusInk, this.traceInk, this.pathInk, this.hitInk]) material.dispose()
+    for (const material of [this.goalInk, this.paper, this.weakGoal, this.wash, this.stripe, this.focusInk, this.traceInk, this.pathInk, this.ghostInk, this.hitInk]) material.dispose()
   }
 }

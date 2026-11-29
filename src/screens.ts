@@ -1,6 +1,7 @@
 import { actionLabels, displayKey } from './settings'
 import type { Action, SaveData, Settings } from './settings'
 import type { Assistance, FamilyMeta, ScenarioMeta, VehicleClass } from './scenario-types'
+import { lockReason, nextUnfinished } from './progress'
 
 export const classInfo = {
   car: { name: 'Car', number: '01', code: 'C', note: 'Approach, turn-in, and placement', detail: 'Thread city curbs, tight bays, and narrow corners.' },
@@ -36,49 +37,37 @@ export function home(save: SaveData): string {
         <h1 id="title" class="wordmark"><span>Fender</span><span>Bender</span></h1>
         <p class="title-copy">A miniature driving game about getting into tight spots and back out.</p>
         <nav class="title-menu" aria-label="Main menu">
-          ${button('play', '<span class="play-glyph" aria-hidden="true"></span> Play <span class="button-arrow" aria-hidden="true">↗</span>', { primary: true, id: 'play-button' })}
+          ${button('play', '<span class="play-glyph" aria-hidden="true"></span> Play', { primary: true, id: 'play-button' })}
           <div class="title-aux">
             ${button('options', 'Options')}
             ${button('credits', 'Credits')}
           </div>
         </nav>
-        <div class="title-foot"><span>3 vehicle classes</span><span class="bullet-dot" aria-hidden="true"></span><span>${completed ? `${completed} of 90 jobs complete` : '90 driving jobs'}</span></div>
+        <div class="title-foot"><span>3 vehicle classes</span><span class="bullet-dot" aria-hidden="true"></span><span id="title-progress">${completed ? `${completed} of 90 jobs complete` : '90 driving jobs'}</span></div>
       </div>
-      <div class="title-coordinate" aria-hidden="true"><span></span><span></span><span></span></div>
     </main>
   `
-}
-
-export function lockReason(item: ScenarioMeta, families: FamilyMeta[], save: SaveData): string {
-  const family = families.find(candidate => candidate.id === item.family)
-  if (!family) return 'This job is unavailable'
-  const variant = family.variants.findIndex(candidate => candidate.id === item.id)
-  if (save.done[item.id]) return ''
-  const position = families.indexOf(family)
-  if (variant > 0 && !save.done[family.variants[variant - 1]?.id]) {
-    return variant === 1 ? 'Complete Guided first' : 'Complete On Demand first'
-  }
-  if (position > 0 && !save.done[families[position - 1].variants[1]?.id]) return 'Complete the previous family’s On Demand job'
-  return ''
 }
 
 export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], save: SaveData, note: string): string {
   const families = all.filter(family => family.mode === mode)
   const family = families.find(item => item.id === selected) ?? families[0]
+  const next = nextUnfinished(families, save)
+  const doneCount = families.flatMap(item => item.variants).filter(item => save.done[item.id]).length
+  const openFamilies = families.filter(item => !lockReason(item.variants[0], families, save)).length
   const modeLabels = (Object.keys(classInfo) as VehicleClass[]).map(key => {
-    const value = classInfo[key]
-    const count = all.filter(candidate => candidate.mode === key).flatMap(candidate => candidate.variants)
-      .filter(variant => save.done[variant.id]).length
+    const info = classInfo[key]
+    const jobs = all.filter(candidate => candidate.mode === key).flatMap(candidate => candidate.variants)
+    const count = jobs.filter(job => save.done[job.id]).length
     return `<button type="button" class="class-card class-card--${key}" data-action="class" data-key="${key}" aria-pressed="${mode === key}">
-      <span class="class-track" aria-hidden="true"></span>
-      <span class="class-card__name">${value.name}</span><span class="class-card__progress">${count}/30</span>
-      <span class="class-card__detail">${value.note}</span>
+      <span class="class-card__name">${info.name}</span><span class="class-card__progress">${count}/${jobs.length}</span>
+      <span class="class-card__detail">${info.note}</span>
     </button>`
   }).join('')
   const familyButtons = families.map((item, index) => {
     const done = item.variants.filter(variant => save.done[variant.id]).length
     const locked = !!lockReason(item.variants[0], families, save)
-    return `<button type="button" class="family-row" data-action="family" data-key="${safe(item.id)}" aria-pressed="${family.id === item.id}">
+    return `<button type="button" class="family-row" data-action="family" data-key="${safe(item.id)}" data-locked="${locked}" aria-pressed="${family.id === item.id}">
       <span class="family-number">${String(index + 1).padStart(2, '0')}</span>
       <span class="family-name">${safe(item.title)}</span>
       <span class="family-state">${locked ? 'Locked' : `${done}/3`}</span>
@@ -88,28 +77,42 @@ export function garage(mode: VehicleClass, selected: string, all: FamilyMeta[], 
     const info = assistanceInfo[item.assistance]
     const why = lockReason(item, families, save)
     const result = save.done[item.id]
-    return `<button type="button" class="work-order theme-${item.theme}" data-action="scenario" data-key="${safe(item.id)}" aria-disabled="${!!why}" aria-label="${safe(`${info.title}, ${item.place}${why ? `. ${why}` : ''}`)}">
+    const progress = result?.clean ? 'Clean' : result ? 'Complete' : why ? 'Locked' : 'Play'
+    const preview = import.meta.env.BASE_URL + 'art/jobs/' + item.id.toLowerCase() + '.webp'
+    const label = `${info.title}, ${item.place}${why ? `. ${why}` : result ? `. ${progress}, replay job` : ''}`
+    return `<button type="button" class="work-order theme-${item.theme}" data-action="scenario" data-key="${safe(item.id)}" data-progress="${progress.toLowerCase()}" aria-disabled="${!!why}" aria-label="${safe(label)}">
       <span class="work-order__sign" aria-hidden="true">${info.letter}</span>
+      <img class="work-order__preview" src="${safe(preview)}" width="360" height="203" loading="lazy" decoding="async" alt="">
       <span class="work-order__content">
-        <strong>${info.title}</strong><span>${safe(item.place || item.title)}</span>
-        <small>${safe(why || info.note)}</small>
+        <strong>${safe(item.place || item.title)}</strong>
+        <small>${info.title}${why ? ` · ${safe(why)}` : ` · ${info.note}`}</small>
       </span>
-      <span class="work-order__state">${result?.clean ? 'Clean' : result ? 'Complete' : why ? 'Locked' : 'Play ↗'}</span>
+      <span class="work-order__state">${progress}${why || result ? '' : '<i class="action-chevron" aria-hidden="true"></i>'}</span>
     </button>`
   }).join('')
   return `
     <main class="garage" aria-labelledby="garage-title">
       <header class="garage-head">
-        ${button('home', '← Main menu', { id: 'garage-back' })}
+        ${button('home', 'Main menu', { id: 'garage-back' })}
         <h1 id="garage-title">Choose a job</h1>
         ${button('options', 'Options')}
       </header>
       <section class="class-strip" aria-label="Vehicle classes">${modeLabels}</section>
       <div class="garage-body">
-        <nav class="family-list" aria-label="Maneuvers">${familyButtons}</nav>
+        <div class="family-browser">
+          <div class="family-browser__header"><h2>Maneuvers</h2><span>${openFamilies} of ${families.length} open</span></div>
+          <nav class="family-list" data-mode="${mode}" aria-label="Maneuvers">${familyButtons}</nav>
+          ${doneCount && next && next.family !== family.id
+            ? button('continue', 'Continue campaign <i class="action-chevron" aria-hidden="true"></i>', {
+              extra: `data-key="${safe(next.id)}" aria-label="Continue at ${safe(next.place)}"`,
+            })
+            : ''}
+        </div>
         <section class="family-detail" aria-labelledby="family-heading">
-          <p class="mono family-id">${safe(family.id)} <span aria-hidden="true">/</span> ${classInfo[mode].name}</p>
-          <h2 id="family-heading">${safe(family.title)}</h2>
+          <div class="family-heading-row">
+            <h2 id="family-heading">${safe(family.title)}</h2>
+            <p class="mono family-id" aria-label="Job family ${safe(family.id)}">${safe(family.id)}</p>
+          </div>
           <p class="family-description">${safe(family.description || classInfo[mode].detail)}</p>
           <div class="work-orders">${variantButtons}</div>
           <p class="garage-note" role="status">${safe(note)}</p>
@@ -175,6 +178,22 @@ export function bindings(settings: Settings, waiting?: Action, message = ''): st
   `
 }
 
+export function drivingControls(settings: Settings, touch: boolean): string {
+  if (touch) return `<dl class="driving-controls">
+    <div><dt>Steer</dt><dd>Hold either arrow</dd></div>
+    <div><dt>Move</dt><dd>Hold D or R</dd></div>
+    <div><dt>Brake</dt><dd>Hold Stop</dd></div>
+    <div><dt>Crawl</dt><dd>Tap Slow</dd></div>
+  </dl>`
+  const key = (action: Action) => `<kbd>${safe(displayKey(settings.keys[action]))}</kbd>`
+  return `<dl class="driving-controls">
+    <div><dt>Steer</dt><dd>${key('left')} ${key('right')}</dd></div>
+    <div><dt>Move</dt><dd>${key('forward')} ${key('reverse')}</dd></div>
+    <div><dt>Brake</dt><dd>${key('brake')}</dd></div>
+    <div><dt>Crawl</dt><dd>Hold ${key('precision')}</dd></div>
+  </dl>`
+}
+
 export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
   const assist = assistanceInfo[scenario.assistance]
   return `
@@ -189,20 +208,20 @@ export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
         </div>
       </header>
       <div class="objective-card">
-        <span class="objective-tag">Objective</span>
+        <div class="objective-line"><span class="objective-tag">Objective</span><span id="hud-step"></span></div>
         <p id="hud-goal">${safe(scenario.objective)}</p>
         <p id="hud-status" role="status"></p>
       </div>
       <aside id="guide" class="guide" hidden aria-label="Driving guidance">
         <div><strong id="guide-title"></strong><button id="guide-dismiss" type="button" data-action="dismiss-guide" aria-label="Hide guidance">×</button></div>
-        <p id="guide-copy"></p>
+        <p id="guide-copy" aria-live="polite"></p>
       </aside>
       ${scenario.assistance === 'guided' ? button('coach', 'Coach', { id: 'coach-button', extra: 'hidden' }) : ''}
       <div id="contact" class="contact" hidden>
         <p id="contact-text" role="status"></p>${button('replay', 'Replay contact')}
       </div>
       <div class="drive-hud">
-        <div class="transmission" aria-label="Direction"><span data-gear="reverse">R</span><span data-gear="neutral" class="is-active">N</span><span data-gear="forward">D</span></div>
+        <div class="transmission" role="group" aria-label="Stopped"><span data-gear="reverse">R</span><span data-gear="neutral" class="is-active">N</span><span data-gear="forward">D</span></div>
         <span id="speed" class="mono" aria-hidden="true">0 km/h</span>
         <span id="precision-status" class="precision-status" hidden>Precision</span><span id="brake-status" class="brake-status" hidden>Braking</span>
       </div>
