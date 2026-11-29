@@ -1,5 +1,6 @@
 import {
-  BoxGeometry, CanvasTexture, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, SRGBColorSpace,
+  BoxGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry,
+  Quaternion, RingGeometry, SRGBColorSpace, Vector3,
 } from 'three'
 import type { Goal, Point, Rectangle } from '../scenario-types'
 import { inZone } from './scene-art'
@@ -7,6 +8,11 @@ import { inZone } from './scene-art'
 const flatGeometry = new BoxGeometry(1, 1, 1)
 const glyphGeometry = new PlaneGeometry(1, 1)
 const issueGeometry = new RingGeometry(0.26, 0.38, 20)
+const up = new Vector3(0, 1, 0)
+const railTarget = 12
+const maxRailSteps = railTarget * 2 - 1 // The longest stride-1 forecast uses all of these.
+
+type Stroke = (x: number, z: number, width: number, depth: number, y: number, yaw?: number) => void
 
 function line(parent: Group, x: number, z: number, width: number, depth: number, y: number, material: MeshBasicMaterial): Mesh {
   const mesh = new Mesh(flatGeometry, material)
@@ -16,32 +22,35 @@ function line(parent: Group, x: number, z: number, width: number, depth: number,
   return mesh
 }
 
-function frame(group: Group, width: number, length: number, thickness: number, altitude: number, material: MeshBasicMaterial): void {
+function groupStroke(group: Group, material: MeshBasicMaterial): Stroke {
+  return (x, z, width, depth, y) => { line(group, x, z, width, depth, y, material) }
+}
+
+function frame(width: number, length: number, thickness: number, altitude: number, stroke: Stroke): void {
   for (const side of [-1, 1]) {
-    line(group, side * (width / 2 - thickness / 2), 0, thickness, length, altitude, material)
-    line(group, 0, side * (length / 2 - thickness / 2), width, thickness, altitude, material)
+    stroke(side * (width / 2 - thickness / 2), 0, thickness, length, altitude)
+    stroke(0, side * (length / 2 - thickness / 2), width, thickness, altitude)
   }
 }
 
-function bracket(group: Group, width: number, length: number, size: number, material: MeshBasicMaterial): void {
+function bracket(width: number, length: number, size: number, stroke: Stroke): void {
   const thickness = .115
   const horizontal = Math.min(width * .34, size)
   const vertical = Math.min(length * .34, size)
   for (const x of [-1, 1]) {
     for (const z of [-1, 1]) {
-      line(group, x * (width - horizontal) / 2, z * (length - thickness) / 2, horizontal, thickness, .058, material)
-      line(group, x * (width - thickness) / 2, z * (length - vertical) / 2, thickness, vertical, .058, material)
+      stroke(x * (width - horizontal) / 2, z * (length - thickness) / 2, horizontal, thickness, .058)
+      stroke(x * (width - thickness) / 2, z * (length - vertical) / 2, thickness, vertical, .058)
     }
   }
 }
 
-function connect(parent: Group, from: Point, to: Point, material: MeshBasicMaterial): void {
+function connect(from: Point, to: Point, stroke: Stroke): void {
   const dx = to.x - from.x
   const dz = to.z - from.z
   const length = Math.hypot(dx, dz)
   if (length < .002) return
-  const dash = line(parent, (from.x + to.x) / 2, (from.z + to.z) / 2, .05, length + .01, .047, material)
-  dash.rotation.y = Math.atan2(dx, dz)
+  stroke((from.x + to.x) / 2, (from.z + to.z) / 2, .05, length + .01, .047, Math.atan2(dx, dz))
 }
 
 function flank(body: Rectangle, side: number): Point {
@@ -87,6 +96,61 @@ function batchLines(group: Group): void {
   }
 }
 
+class PathStrokes {
+  private mesh?: InstancedMesh
+  private readonly matrix = new Matrix4()
+  private readonly zone = new Matrix4()
+  private readonly position = new Vector3()
+  private readonly rotation = new Quaternion()
+  private readonly scale = new Vector3()
+
+  constructor(private readonly group: Group, private readonly material: MeshBasicMaterial) {}
+
+  begin(capacity: number): void {
+    let mesh = this.mesh
+    if (!mesh || mesh.instanceMatrix.count < capacity) {
+      this.dispose()
+      mesh = new InstancedMesh(flatGeometry, this.material, capacity)
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+      this.group.add(mesh)
+      this.mesh = mesh
+    }
+    mesh.count = 0
+    this.zone.identity()
+  }
+
+  setZone(body: Rectangle): void {
+    this.rotation.setFromAxisAngle(up, body.yaw ?? 0)
+    this.zone.makeRotationFromQuaternion(this.rotation).setPosition(body.x, 0, body.z)
+  }
+
+  readonly stroke: Stroke = (x, z, width, depth, y, yaw = 0) => {
+    const mesh = this.mesh!
+    this.position.set(x, y, z)
+    this.rotation.setFromAxisAngle(up, yaw)
+    this.scale.set(width, .001, depth)
+    this.matrix.compose(this.position, this.rotation, this.scale).premultiply(this.zone)
+    mesh.setMatrixAt(mesh.count++, this.matrix)
+  }
+
+  finish(): void {
+    const mesh = this.mesh!
+    mesh.visible = mesh.count > 0
+    if (!mesh.visible) return
+    mesh.instanceMatrix.clearUpdateRanges()
+    mesh.instanceMatrix.addUpdateRange(0, mesh.count * mesh.instanceMatrix.itemSize)
+    mesh.instanceMatrix.needsUpdate = true
+    // Preserve culling and transparent depth sorting as the forecast moves.
+    mesh.computeBoundingSphere()
+  }
+
+  dispose(): void {
+    this.mesh?.removeFromParent()
+    this.mesh?.dispose()
+    this.mesh = undefined
+  }
+}
+
 export class Marks {
   readonly model = new Group()
   private readonly goals = new Group()
@@ -103,6 +167,9 @@ export class Marks {
   private readonly traceInk = flat('#b1efc9', 0.65)
   private readonly pathInk = flat('#b0ddc6', 0.40)
   private readonly ghostInk = flat('#b0ddc6', 0.19)
+  private readonly pathRails = new PathStrokes(this.path, this.pathInk)
+  private readonly pathGhost = new PathStrokes(this.path, this.ghostInk)
+  private readonly pathEnd = new PathStrokes(this.path, this.traceInk)
   private readonly hitInk = markerInk('#fa9a7f')
   private readonly hitBacking = markerInk('#252024')
   private readonly glyphs = new Map<string, MeshBasicMaterial>()
@@ -113,6 +180,7 @@ export class Marks {
 
   constructor() {
     this.model.add(this.goals, this.path, this.focus, this.hit, this.issue)
+    this.path.visible = false
     this.hit.renderOrder = 3
     this.issue.renderOrder = 2
     this.issue.rotation.x = -Math.PI / 2
@@ -177,7 +245,7 @@ export class Marks {
     const { width, length } = zone
     if (active) line(group, 0, 0, width, length, 0.023, this.wash)
     const ink = active ? this.goalInk : this.weakGoal
-    frame(group, width, length, 0.109, 0.029, ink)
+    frame(width, length, 0.109, 0.029, groupStroke(group, ink))
     const heading = new Group()
     heading.rotation.y = (yaw ?? zone.yaw ?? 0) - (zone.yaw ?? 0)
     group.add(heading)
@@ -188,7 +256,7 @@ export class Marks {
   private reserved(zone: Rectangle): void {
     const group = inZone(zone)
     this.goals.add(group)
-    frame(group, zone.width, zone.length, 0.086, 0.033, this.stripe)
+    frame(zone.width, zone.length, 0.086, 0.033, groupStroke(group, this.stripe))
     for (let z = -zone.length / 2 + 0.30; z <= zone.length / 2 - 0.30; z += 0.29) {
       const hatch = line(group, 0, z, Math.max(zone.width - 0.13, 0.12), 0.047, 0.032, this.stripe)
       hatch.rotation.y = 0.22
@@ -214,7 +282,7 @@ export class Marks {
       this.goals.add(group)
       const ink = active ? this.paper : this.weakGoal
       if (goal.kind === 'gate' && goal.method === 'visit') {
-        frame(group, width, length, 0.12, 0.028, ink)
+        frame(width, length, 0.12, 0.028, groupStroke(group, ink))
         if (active) line(group, 0, 0, width, length, 0.023, this.wash)
       } else {
         const segments = Math.max(3, Math.min(Math.floor(width * 2), 25))
@@ -239,7 +307,7 @@ export class Marks {
     this.focus.clear()
     if (!zone) return
     const group = inZone(zone)
-    bracket(group, zone.width, zone.length, .72, this.focusInk)
+    bracket(zone.width, zone.length, .72, groupStroke(group, this.focusInk))
     batchLines(group)
     this.focus.add(group)
   }
@@ -247,31 +315,38 @@ export class Marks {
   showPath(sweep?: readonly { bodies?: readonly Rectangle[] }[]): void {
     if (this.assistPath === sweep) return
     this.assistPath = sweep
-    clearInstances(this.path)
-    if (!sweep || sweep.length < 2) return
+    this.path.visible = !!sweep && sweep.length > 1
+    if (!sweep || !this.path.visible) return
     const tail = sweep.length - 1
-    const stride = Math.max(1, Math.floor(tail / 12))
+    const stride = Math.max(1, Math.floor(tail / railTarget))
     const previewSteps = new Set([Math.max(1, Math.round(tail / 2)), tail])
     const railSteps = Array.from({ length: Math.floor(tail / stride) }, (_, index) => (index + 1) * stride)
     if (railSteps.at(-1) !== tail) railSteps.push(tail)
+    // A normal forecast describes one body or a cab and trailer.
+    const parts = sweep.reduce((max, { bodies }) => Math.max(max, bodies?.length ?? 0), 2)
+    this.pathRails.begin(maxRailSteps * parts * 2)
+    this.pathGhost.begin(parts * 4)
+    this.pathEnd.begin(parts * 8)
     let previous = sweep[0].bodies
     for (const index of railSteps) {
       const bodies = sweep[index].bodies
       bodies?.forEach((body, bodyIndex) => {
         const old = previous?.[bodyIndex]
-        if (old) for (const side of [-1, 1]) connect(this.path, flank(old, side), flank(body, side), this.pathInk)
+        if (old) for (const side of [-1, 1]) connect(flank(old, side), flank(body, side), this.pathRails.stroke)
       })
       previous = bodies
     }
     for (const index of previewSteps) {
       sweep[index]?.bodies?.forEach(body => {
-        const group = inZone(body)
-        if (index === tail) bracket(group, body.width, body.length, .48, this.traceInk)
-        else frame(group, body.width, body.length, .055, .049, this.ghostInk)
-        this.path.add(group)
+        const batch = index === tail ? this.pathEnd : this.pathGhost
+        batch.setZone(body)
+        if (index === tail) bracket(body.width, body.length, .48, batch.stroke)
+        else frame(body.width, body.length, .055, .049, batch.stroke)
       })
     }
-    batchLines(this.path)
+    this.pathRails.finish()
+    this.pathGhost.finish()
+    this.pathEnd.finish()
   }
 
   showContact(point?: Point): void {
@@ -286,7 +361,10 @@ export class Marks {
 
   dispose(): void {
     clearInstances(this.goals)
-    clearInstances(this.path)
+    this.assistPath = undefined
+    this.pathRails.dispose()
+    this.pathGhost.dispose()
+    this.pathEnd.dispose()
     for (const group of this.focus.children) if (group instanceof Group) clearInstances(group)
     for (const material of this.glyphs.values()) {
       material.map?.dispose()
