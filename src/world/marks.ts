@@ -359,6 +359,10 @@ export class Marks {
     if (point) this.issue.position.set(point.x, 0.05, point.z)
   }
 
+  glyphMaterials(): Iterable<MeshBasicMaterial> {
+    return this.glyphs.values()
+  }
+
   dispose(): void {
     clearInstances(this.goals)
     this.assistPath = undefined

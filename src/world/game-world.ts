@@ -1,7 +1,7 @@
 import {
-  Box3, CanvasTexture, Color, DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
+  Box3, CanvasTexture, Color, DirectionalLight, Group, HemisphereLight, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, NeutralToneMapping, OrthographicCamera, PCFShadowMap, PlaneGeometry, Scene,
-  SRGBColorSpace, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D,
+  SRGBColorSpace, Texture, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Graphics, Obstacle, Point, Pose, Rectangle, Scenario } from '../scenario-types'
@@ -120,17 +120,28 @@ function makeShadow(): MeshBasicMaterial {
   return new MeshBasicMaterial({ map: new CanvasTexture(canvas), transparent: true, depthWrite: false, toneMapped: false, opacity: 0.64 })
 }
 
-function disposeMeshes(...roots: Object3D[]): void {
+function meshResources(roots: Object3D[]) {
   const geometries = new Set<BufferGeometry>()
   const materials = new Set<Material>()
+  const instances = new Set<InstancedMesh>()
   for (const root of roots) {
     root.traverse((object) => {
       if (!(object instanceof Mesh)) return
+      if (object instanceof InstancedMesh) instances.add(object)
       if (object.geometry) geometries.add(object.geometry)
       if (Array.isArray(object.material)) object.material.forEach((material) => materials.add(material))
       else if (object.material) materials.add(object.material)
     })
   }
+  return { geometries, materials, instances }
+}
+
+function levelMeshRoots(scope: SceneScope): Object3D[] {
+  return [scope.root, ...scope.objects.values(), ...Array.from(scope.raw.values(), (asset) => asset.scene)]
+}
+
+function disposeMeshes(...roots: Object3D[]): void {
+  const { geometries, materials } = meshResources(roots)
   geometries.forEach((geometry) => geometry.dispose())
   materials.forEach((material) => material.dispose())
 }
@@ -300,6 +311,7 @@ export class GameWorld {
     this.canvas.style.width = '100%'
     this.canvas.style.height = '100%'
     this.canvas.style.touchAction = 'none'
+    this.canvas.addEventListener('webglcontextlost', this.releaseLostGraphics)
     container.append(this.canvas)
     this.scene.background = new Color('#26383b')
     this.scene.add(this.fill, this.sun, this.sun.target)
@@ -310,6 +322,34 @@ export class GameWorld {
 
   get contextLost(): boolean {
     return this.renderer.getContext().isContextLost()
+  }
+
+  private releaseLostGraphics = (): void => {
+    if (this.closed || !this.contextLost) return
+    const detached = this.scope ? levelMeshRoots(this.scope).filter((root) => !root.parent) : []
+    const { instances, geometries, materials } = meshResources([this.scene, ...detached])
+    materials.add(this.contactShadow)
+    // Earlier phases can leave reusable glyph textures whose meshes are detached.
+    for (const material of this.scope?.marks.glyphMaterials() ?? []) materials.add(material)
+    const textures = new Set<Texture>()
+    for (const material of materials) {
+      for (const value of Object.values(material)) {
+        if (value instanceof Texture) textures.add(value)
+      }
+    }
+    for (const value of [this.scene.background, this.scene.environment]) {
+      if (value instanceof Texture) textures.add(value)
+    }
+    // Clear this generation's Three listeners while native deletion is a no-op.
+    // CPU geometry, instance attributes and images remain available for restoration.
+    for (const target of new Set([this.sun.shadow.map, this.sun.shadow.mapPass])) target?.dispose()
+    for (const batch of instances) {
+      if (batch.morphTexture) textures.add(batch.morphTexture)
+      batch.dispatchEvent({ type: 'dispose' })
+    }
+    geometries.forEach((geometry) => geometry.dispose())
+    materials.forEach((material) => material.dispose())
+    textures.forEach((texture) => texture.dispose())
   }
 
   projectPoint(point: Point, height: number): { x: number; y: number } {
@@ -756,9 +796,7 @@ export class GameWorld {
       scope.controller.abort()
       scope.root.removeFromParent()
       this.shadowGeometry.dispose()
-      const roots = [scope.root, ...scope.objects.values(), ...Array.from(scope.raw.values(), (asset) => asset.scene)]
-      const meshes = roots.filter((root) => root)
-      disposeMeshes(...meshes)
+      disposeMeshes(...levelMeshRoots(scope))
       scope.decals.forEach((material) => material.dispose())
       scope.art.dispose()
       scope.marks.dispose()
@@ -777,6 +815,7 @@ export class GameWorld {
 
   dispose(): void {
     if (this.closed) return
+    this.canvas.removeEventListener('webglcontextlost', this.releaseLostGraphics)
     this.clear()
     this.closed = true
     this.resizeObserver.disconnect()
