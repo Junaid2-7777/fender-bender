@@ -433,9 +433,11 @@ export class SceneArt {
     const material = this.surface(obstacle.color ?? this.palette.shoulder)
     const shaded = this.surface(new Color(obstacle.color ?? this.palette.shoulder).multiplyScalar(0.73).getStyle())
     const light = this.surface(new Color(obstacle.color ?? this.palette.shoulder).lerp(new Color('#e3d9c5'), 0.35).getStyle())
+    const hairpinTerrace = this.scenario.family === 'S06' && obstacle.id === 'Inner terrace'
     if (style === 'building') {
       if (this.scenario.scenery?.includes(obstacle)) this.fallbackShadow(obstacle, height)
-      if (obstacle.solid !== false) this.building(group, obstacle, height)
+      if (hairpinTerrace) this.stairCore(group, obstacle, height, material)
+      else if (obstacle.solid !== false) this.building(group, obstacle, height)
       else if (obstacle === this.landmark) this.buildLandmark(group, obstacle, height)
       else this.annex(group, obstacle, height)
       return group
@@ -485,9 +487,11 @@ export class SceneArt {
     const cap = Math.min(height * 0.28, 0.11)
     this.box(group, 0, base + height - cap / 2 + 0.001, 0, width, cap, length, light)
     if (style === 'curb' && obstacle.id === 'Raised curb') this.curbsideFootway(group, obstacle)
+    if (this.scenario.family === 'C07' && obstacle.id === 'Inside return') this.cornerCourt(group, obstacle, base + height)
     if (style === 'planter' || style === 'island') {
       this.box(group, 0, base + height + 0.026, 0, width * 0.87, 0.05, length * 0.80, this.surface(this.palette.plants))
     }
+    if (hairpinTerrace) this.terraceLandmark(group, obstacle, base + height + 0.051)
     if (style === 'crate') {
       for (const side of [-1, 1]) this.box(group, side * width * 0.34, base + height + 0.027, 0, 0.083, 0.054, length * 0.92, shaded)
     }
@@ -498,6 +502,108 @@ export class SceneArt {
       }
     }
     return group
+  }
+
+  /** These details sit on the non-drivable return, inset from the corner edge. */
+  private cornerCourt(group: Group, obstacle: Obstacle, floor: number): void {
+    const { width, length } = obstacle
+    const x = this.inwardSide(obstacle) * width * 0.27
+    if (this.scenario.theme === 'industry') {
+      const rack = this.surface('#736251')
+      const bricks = this.surface('#a66b55')
+      const fired = this.surface('#b8896d')
+      for (const [row, offset] of [0.35, 0.20, 0.05].entries()) {
+        const z = length * offset
+        this.box(group, x, floor + 0.06, z, 4.0, 0.12, 1.0, rack)
+        for (let pile = 0; pile < 5; pile++) {
+          const offsetX = x + (pile - 2) * 0.74
+          for (const side of [-1, 1]) this.box(group, offsetX, floor + 0.23, z + side * 0.22, 0.62, 0.22, 0.34, bricks)
+          if ((row + pile) % 3 !== 0) this.box(group, offsetX, floor + 0.43, z, 0.44, 0.18, 0.70, fired)
+        }
+      }
+      return
+    }
+
+    if (this.scenario.theme === 'garden') {
+      // Neat, low tea hedges use the same stone and foliage treatment as the garden edge.
+      for (const offset of [0.33, 0.15, -0.03]) this.plantedBed(group, x, length * offset, floor, 3.95, 1.38, 0.29)
+      return
+    }
+
+    const casing = this.surface('#768b90')
+    const grilles = this.surface('#425d65')
+    for (const offset of [0.34, 0.13]) {
+      const z = length * offset
+      this.box(group, x, floor + 0.23, z, 2.82, 0.46, 1.24, casing)
+      this.box(group, x, floor + 0.475, z, 2.45, 0.045, 1.04, grilles)
+      for (let louver = -3; louver <= 3; louver++) {
+        this.box(group, x + louver * 0.34, floor + 0.513, z, 0.115, 0.038, 0.92, casing)
+      }
+    }
+  }
+
+  private plantedBed(group: Group, x: number, z: number, floor: number, width: number, length: number, rimHeight: number): void {
+    const stone = this.surface('#969584')
+    const soil = this.surface('#586756')
+    const leaf = this.surface(this.palette.plants)
+    this.box(group, x, floor + rimHeight / 2, z, width, rimHeight, length, stone)
+    this.box(group, x, floor + rimHeight + 0.022, z, width - 0.31, 0.042, length - 0.32, soil)
+    for (let shrubIndex = -2; shrubIndex <= 2; shrubIndex++) {
+      const plant = new Mesh(shrub, leaf)
+      plant.position.set(x + shrubIndex * width * 0.155, floor + rimHeight + 0.17, z)
+      plant.scale.set(width * 0.092, 0.19, length * 0.29)
+      plant.rotation.y = shrubIndex * 0.64
+      plant.castShadow = plant.receiveShadow = true
+      group.add(plant)
+    }
+  }
+
+  private terraceLandmark(group: Group, obstacle: Obstacle, floor: number): void {
+    const { width, length } = obstacle
+    if (this.scenario.theme === 'garden') {
+      for (const [row, offset] of [0.31, 0.13, -0.05].entries()) {
+        this.plantedBed(group, 0, length * offset, floor, width * 0.75, length * 0.15, 0.25 + row * 0.10)
+      }
+      return
+    }
+
+    // Two pump housings and their linking pipe mark the reservoir service island.
+    const housing = this.surface('#69878b')
+    const pipe = this.surface('#465f65')
+    const valves = this.surface('#b19772')
+    const z = length * 0.31
+    this.box(group, 0, floor + 0.085, z, width * 0.72, 0.17, 2.12, pipe)
+    this.box(group, 0, floor + 0.55, z, width * 0.68, 0.27, 0.31, pipe)
+    for (const side of [-1, 1]) {
+      const x = side * width * 0.18
+      this.box(group, x, floor + 0.46, z, 1.07, 0.63, 1.48, housing)
+      const valve = new Mesh(capCylinder, valves)
+      valve.position.set(x, floor + 0.84, z + 0.15)
+      valve.scale.set(0.54, 0.115, 0.54)
+      valve.castShadow = valve.receiveShadow = true
+      group.add(valve)
+    }
+  }
+
+  private stairCore(group: Group, obstacle: Obstacle, height: number, concrete: Material): void {
+    const { width, length } = obstacle
+    const frame = this.surface('#435d65')
+    const glass = this.surface('#87a5a8', 0.40)
+    const roof = this.surface(this.palette.roof)
+    const z = length * 0.18
+    this.box(group, 0, height / 2, 0, width, height, length, concrete)
+    this.box(group, 0, height + 0.045, 0, width * 0.88, 0.09, length * 0.89, roof)
+    this.box(group, 0, height + 0.34, z, width * 0.66, 0.58, length * 0.48, glass)
+    for (const side of [-1, 1]) {
+      const x = side * width * 0.34
+      this.box(group, x, height + 0.655, z, 0.095, 0.095, length * 0.50, frame)
+      for (const section of [-0.24, -0.12, 0, 0.12, 0.24]) {
+        this.box(group, x, height + 0.37, z + length * section, 0.10, 0.58, 0.085, frame)
+      }
+    }
+    for (const section of [-0.24, -0.12, 0, 0.12, 0.24]) {
+      this.box(group, 0, height + 0.646, z + length * section, width * 0.68, 0.08, 0.075, frame)
+    }
   }
 
   private curbsideFootway(group: Group, obstacle: Obstacle): void {
