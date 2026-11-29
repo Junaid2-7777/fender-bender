@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DrivingSimulation, rectanglesOverlap, vehicleFootprints } from '../src/simulation'
+import { DrivingSimulation, rectangleCorners, rectanglesOverlap, vehicleFootprints } from '../src/simulation'
 import type { Goal, Scenario, VehicleSpec } from '../src/scenario-types'
 
 const car: VehicleSpec = {
@@ -63,7 +63,9 @@ test('requires a fresh direction input after forward and reverse conflict', () =
   sim.step({ forward: true, reverse: true }, 0.3)
   sim.step({ forward: true }, 0.3)
   assert.equal(sim.pose.z, 0)
+  assert.equal(sim.feedback?.kind, 'direction-conflict')
   sim.step({}, 0.1)
+  assert.equal(sim.feedback, undefined)
   sim.step({ forward: true }, 0.3)
   assert.ok(sim.pose.z > 0)
 
@@ -87,10 +89,27 @@ test('stops before colliding, preserves replay poses, and permits a fresh contac
   sim.step({ forward: true }, 1)
   assert.equal(sim.pose.z, stopped)
   assert.equal(sim.contactCount, 1)
+  assert.equal(sim.feedback?.kind, 'contact')
   sim.step({ reverse: true }, 0.8)
   assert.ok(sim.pose.z < stopped - 0.06)
+  assert.equal(sim.feedback, undefined)
+  assert.equal(sim.lastContact?.obstacleStyle, 'wall')
   sim.step({ forward: true }, 1.5)
   assert.equal(sim.contactCount, 2)
+})
+
+test('marks the corner that actually hits a curb, rather than the vehicle centerline', () => {
+  const curb = { id: 'curb', style: 'curb' as const, x: 0, z: 4, width: 20, length: 0.25, height: 0.2 }
+  const sim = new DrivingSimulation(makeScenario({ spawn: { x: 0, z: 0, yaw: Math.PI / 6 }, obstacles: [curb] }))
+  sim.step({ forward: true }, 2)
+  const event = sim.lastContact
+  assert.ok(event)
+  assert.equal(event.obstacleStyle, 'curb')
+  assert.equal(event.side, 'front-right')
+  assert.equal(event.message, 'Vehicle front-right corner touched the curb')
+  assert.ok(event.impactSpeed > 0)
+  const expected = rectangleCorners(vehicleFootprints(car, sim.pose)[0]).sort((a, b) => b.z - a.z)[0]
+  assert.ok(Math.hypot(event.point.x - expected.x, event.point.z - expected.z) < 0.001)
 })
 
 test('checks overhead clearance against the contacting body height', () => {
@@ -104,6 +123,8 @@ test('checks overhead clearance against the contacting body height', () => {
   rigSim.step({ forward: true }, 5)
   assert.equal(rigSim.contactCount, 1)
   assert.equal(rigSim.lastContact?.part, 'trailer')
+  assert.equal(rigSim.lastContact.side, 'roof')
+  assert.equal(rigSim.lastContact.message, 'Trailer roof touched the overhead structure')
   rigSim.step({ reverse: true }, 1)
   assert.ok(rigSim.pose.z < 2.2)
 })
@@ -174,6 +195,28 @@ test('waits for a settled full-body park and treats keep-clear as an objective c
   assert.equal(noPark.feedback?.kind, 'keep-clear')
 })
 
+test('keeps distant bay status quiet and reflects the nearby placement and stop states', () => {
+  const park: Goal = { kind: 'park', label: 'Parking bay', zone: { x: 0, z: 4, width: 3.6, length: 6 }, yaw: 0 }
+  const sim = new DrivingSimulation(makeScenario({
+    spawn: { x: 0, z: -6, yaw: 0 }, phases: [{ label: 'Drive', goals: [park], cues: [], hints: [] }],
+  }))
+  sim.step({})
+  const distant = sim.feedback
+  assert.equal(distant, undefined)
+  sim.step({ forward: true, precision: true }, 5)
+  assert.equal(sim.feedback?.kind, 'outside-goal')
+  assert.ok(sim.feedback?.point)
+  sim.step({ forward: true, precision: true }, 4)
+  assert.equal(sim.feedback?.kind, 'inside-goal')
+  const moving = sim.pose.z
+  sim.step({ brake: true }, 0.12)
+  assert.ok(sim.pose.z - moving < 0.05)
+  assert.equal(sim.feedback?.kind, 'settling')
+  assert.equal(sim.complete, false)
+  sim.step({ brake: true }, 0.35)
+  assert.equal(sim.clean, true)
+})
+
 test('applies phase changes at a stop and restores a checkpoint with the attempt counts', () => {
   const park: Goal = { kind: 'park', label: 'Parking bay', zone: { x: 0, z: 0, width: 3.6, length: 5.5 }, yaw: 0 }
   const incoming = { id: 'shuttle', x: 4, z: 4, width: 2, length: 5, style: 'suv' as const }
@@ -226,4 +269,22 @@ test('predicts both bodies along a steering sweep without changing the current a
   assert.deepEqual(sim.pose, pose)
   assert.equal(sim.speed, 0)
   assert.equal(sim.contactCount, 0)
+})
+
+test('matches live steering buildup in the preview and retains a last clear pose before contact', () => {
+  const ramp = new DrivingSimulation(makeScenario())
+  ramp.step({ left: true }, 0.12)
+  const input = { forward: true, right: true, precision: true }
+  const prediction = ramp.predictSweep(input, 0.39).at(-1)?.pose
+  ramp.step(input, 0.39)
+  assert.deepEqual(prediction, ramp.pose)
+
+  const curb = { id: 'curb', style: 'curb' as const, x: 0, z: 2.255, width: 20, length: 0.13 }
+  const blocked = new DrivingSimulation(makeScenario({ obstacles: [curb] }))
+  const straight = { forward: true, precision: true }
+  const lastClear = blocked.predictSweep(straight, 0.2).at(-1)?.pose
+  assert.ok(lastClear && lastClear.z > 0.04)
+  assert.ok(lastClear.z < curb.z - curb.length / 2 - car.length / 2)
+  blocked.step(straight, 0.5)
+  assert.equal(blocked.predictSweep(straight, 0.2).length, 1)
 })

@@ -1,9 +1,10 @@
-import type { EntryGoal, GateGoal, Goal, Obstacle, Point, Pose, Rectangle, Scenario, ScenarioPhase, VehicleSpec } from './scenario-types'
+import type { EntryGoal, GateGoal, Goal, Obstacle, Point, Pose, PropStyle, Rectangle, Scenario, ScenarioPhase, VehicleSpec } from './scenario-types'
 
 export const SIMULATION_DT = 1 / 60
 
 const MAX_SUBSTEP = 1 / 120
 const PARK_SETTLE_SECONDS = 0.35
+const PARK_FEEDBACK_MARGIN = 0.35
 const CONTACT_SEPARATION = 0.06
 const EPSILON = 1e-7
 const SNAPSHOT_LIMIT = 60
@@ -20,6 +21,8 @@ export interface DriveInput {
 }
 
 export type VehiclePart = 'body' | 'trailer'
+export type ContactSide = 'front' | 'rear' | 'left' | 'right' | 'front-left' | 'front-right' | 'rear-left' | 'rear-right' | 'roof'
+export type ContactStyle = PropStyle | 'boundary'
 
 export interface BodyFootprint extends Rectangle {
   yaw: number
@@ -40,7 +43,11 @@ export interface ReplayFrame {
 
 export interface ContactEvent {
   obstacleId: string
+  obstacleStyle: ContactStyle
   part: VehiclePart
+  side: ContactSide
+  message: string
+  impactSpeed: number
   point: Point
   time: number
   pose: Pose
@@ -48,7 +55,7 @@ export interface ContactEvent {
 }
 
 export interface SimulationFeedback {
-  kind: 'contact' | 'articulation' | 'wrong-entry' | 'missed-gate' | 'outside-goal' | 'heading' | 'keep-clear' | 'settling' | 'phase-blocked'
+  kind: 'contact' | 'articulation' | 'wrong-entry' | 'missed-gate' | 'outside-goal' | 'heading' | 'keep-clear' | 'inside-goal' | 'settling' | 'phase-blocked' | 'direction-conflict'
   message: string
   point?: Point
   part?: VehiclePart
@@ -58,7 +65,11 @@ interface BlockingContact {
   id: string
   part: VehiclePart
   point: Point
+  obstacleStyle: ContactStyle
+  side: ContactSide
 }
+
+type CollisionMatch = { body: BodyFootprint; obstacle: Obstacle } | { body: BodyFootprint; outside: Point }
 
 interface Projection {
   min: number
@@ -195,6 +206,44 @@ function nearestBoundaryPoint(rectangle: Rectangle, point: Point): Point {
   return worldPoint(rectangle, { x, z: Math.sign(z || 1) * halfLength })
 }
 
+function contactPoint(body: Rectangle, obstacle: Rectangle): Point {
+  // At the blocking pose, contact is a corner against an edge or two edges meeting.
+  const candidates = rectangleCorners(body).map(corner => ({ corner, point: nearestBoundaryPoint(obstacle, corner) }))
+  candidates.push(...rectangleCorners(obstacle).map(point => ({ corner: nearestBoundaryPoint(body, point), point })))
+  const distances = candidates.map(({ corner, point }) => Math.hypot(corner.x - point.x, corner.z - point.z))
+  const closest = Math.min(...distances)
+  // Average equally close contacts so a square approach marks the middle of the bumper.
+  const touching = candidates.filter((_, index) => distances[index] <= closest + 0.0001)
+  const sum = touching.reduce((total, { point }) => ({ x: total.x + point.x, z: total.z + point.z }), { x: 0, z: 0 })
+  return { x: sum.x / touching.length, z: sum.z / touching.length }
+}
+
+function contactSide(body: BodyFootprint, point: Point, obstacle?: Obstacle): ContactSide {
+  if ((obstacle?.base ?? 0) > body.height / 2) return 'roof'
+  const local = localPoint(body, point)
+  const lateral = local.x >= 0 ? 'left' : 'right'
+  const end = local.z >= 0 ? 'front' : 'rear'
+  const across = Math.abs(local.x) / (body.width / 2)
+  const along = Math.abs(local.z) / (body.length / 2)
+  if (along >= 0.8 && across >= 0.8) return `${end}-${lateral}`
+  return across > along ? lateral : end
+}
+
+function contactMessage({ obstacleStyle, side, part }: BlockingContact): string {
+  const body = part === 'trailer' ? 'Trailer' : 'Vehicle'
+  const area = side.includes('-') ? `${side} corner` : side === 'roof' ? side : `${side} edge`
+  let obstacle: string = obstacleStyle
+  switch (obstacleStyle) {
+    case 'boundary': obstacle = 'driving boundary'; break
+    case 'roof': obstacle = 'overhead structure'; break
+    case 'car':
+    case 'suv':
+    case 'truck':
+    case 'trailer': obstacle = 'parked vehicle'; break
+  }
+  return `${body} ${area} touched the ${obstacle}`
+}
+
 function collidesVertically(body: BodyFootprint, obstacle: Obstacle): boolean {
   const base = obstacle.base ?? 0
   return obstacle.solid !== false && base < body.height - EPSILON && base + (obstacle.height ?? 2) > EPSILON
@@ -256,6 +305,10 @@ function advancePose(vehicle: VehicleSpec, pose: Pose, steering: number, distanc
 function steeringAxis(input: DriveInput): number {
   if (input.steer !== undefined && Number.isFinite(input.steer)) return clamp(input.steer, -1, 1)
   return Number(Boolean(input.left)) - Number(Boolean(input.right))
+}
+
+function nextSteering(vehicle: VehicleSpec, steering: number, target: number, elapsed: number): number {
+  return approach(steering, target, vehicle.maxSteer * (target === 0 ? 4.7 : 3.3) * elapsed)
 }
 
 function driveDirection(input: DriveInput): number {
@@ -323,7 +376,9 @@ export class DrivingSimulation {
   }
 
   get feedback(): SimulationFeedback | undefined {
-    return this.notice && this.elapsed < this.notice.until ? this.notice.feedback : this.goalFeedback
+    if (this.directionConflict) return { kind: 'direction-conflict', message: 'Release both drive controls to continue' }
+    if (this.notice && (this.blockedDirection || this.elapsed < this.notice.until)) return this.notice.feedback
+    return this.goalFeedback
   }
 
   step(input: DriveInput, seconds = SIMULATION_DT): void {
@@ -371,23 +426,30 @@ export class DrivingSimulation {
     const preview = input ?? {
       forward: this.headingDirection > 0,
       reverse: this.headingDirection < 0,
-      steer: this.steering / vehicle.maxSteer,
       precision: true,
     }
     const direction = driveDirection(preview)
-    const steering = steeringAxis(preview) * vehicle.maxSteer
+    const target = input ? steeringAxis(input) * vehicle.maxSteer : this.steering
     const samples: SweepSample[] = [{ pose: { ...this.pose }, bodies: vehicleFootprints(vehicle, this.pose) }]
-    if (!direction || preview.brake || !Number.isFinite(seconds)) return samples
+    if (!direction || preview.brake || !Number.isFinite(seconds) || seconds <= 0
+      || (input && (this.directionConflict || direction === this.blockedDirection))) return samples
 
     let pose = this.pose
     let speed = this.speed
-    const steps = Math.ceil(clamp(seconds, 0, 4) / MAX_SUBSTEP)
+    let steering = this.steering
+    const duration = Math.min(seconds, 4)
+    const steps = Math.ceil(duration / MAX_SUBSTEP)
+    const elapsed = duration / steps
     for (let i = 1; i <= steps; i++) {
       const previousSpeed = speed
-      speed = nextSpeed(vehicle, speed, direction, preview, MAX_SUBSTEP)
-      const nextPose = advancePose(vehicle, pose, steering, (previousSpeed + speed) / 2 * MAX_SUBSTEP)
+      steering = nextSteering(vehicle, steering, target, elapsed)
+      speed = nextSpeed(vehicle, speed, direction, preview, elapsed)
+      const nextPose = advancePose(vehicle, pose, steering, (previousSpeed + speed) / 2 * elapsed)
       const bodies = vehicleFootprints(vehicle, nextPose)
-      if (this.findCollision(bodies) || this.exceedsHitchLimit(pose, nextPose)) break
+      if (this.findCollision(bodies) || this.exceedsHitchLimit(pose, nextPose)) {
+        if (i > 1 && (i - 1) % 12 !== 0) samples.push({ pose, bodies: vehicleFootprints(vehicle, pose) })
+        break
+      }
       pose = nextPose
       if (i % 12 === 0 || i === steps) samples.push({ pose, bodies })
     }
@@ -398,7 +460,7 @@ export class DrivingSimulation {
     this.elapsed += elapsed
     const vehicle = this.scenario.vehicle
     const steerTarget = steeringAxis(input) * vehicle.maxSteer
-    this.steering = approach(this.steering, steerTarget, vehicle.maxSteer * (steerTarget === 0 ? 4.7 : 3.3) * elapsed)
+    this.steering = nextSteering(vehicle, this.steering, steerTarget, elapsed)
 
     if (input.forward && input.reverse) this.directionConflict = true
     if (!input.forward && !input.reverse) this.directionConflict = false
@@ -450,10 +512,17 @@ export class DrivingSimulation {
       }
     }
 
+    const impactSpeed = Math.abs(this.speed)
     this.speed = 0
     this.blockedDirection = Math.sign(distance)
-    if (hit) this.recordContact(hit)
-    else if (hitchStopped) {
+    if (hit) {
+      const obstacle = 'obstacle' in hit ? hit.obstacle : undefined
+      const point = 'obstacle' in hit ? contactPoint(hit.body, hit.obstacle) : nearestBoundaryPoint(this.scenario.bounds, hit.outside)
+      this.recordContact({
+        id: obstacle?.id ?? 'bounds', obstacleStyle: obstacle?.style ?? 'boundary',
+        point, part: hit.body.part, side: contactSide(hit.body, point, obstacle),
+      }, impactSpeed)
+    } else if (hitchStopped) {
       this.notice = { feedback: { kind: 'articulation', message: 'Hitch angle limit', part: 'trailer' }, until: this.elapsed + 1.35 }
     }
   }
@@ -466,13 +535,13 @@ export class DrivingSimulation {
     return next > trailer.maxArticulation + EPSILON && next > prior + EPSILON
   }
 
-  private findCollision(bodies: BodyFootprint[], obstacles = this.obstacles): BlockingContact | undefined {
+  private findCollision(bodies: BodyFootprint[], obstacles = this.obstacles): CollisionMatch | undefined {
     for (const body of bodies) {
       const outside = rectangleCorners(body).find(corner => !pointInRectangle(this.scenario.bounds, corner))
-      if (outside) return { id: 'bounds', part: body.part, point: nearestBoundaryPoint(this.scenario.bounds, outside) }
+      if (outside) return { body, outside }
       for (const obstacle of obstacles) {
         if (collidesVertically(body, obstacle) && rectanglesOverlap(body, obstacle)) {
-          return { id: obstacle.id, part: body.part, point: nearestBoundaryPoint(obstacle, body) }
+          return { body, obstacle }
         }
       }
     }
@@ -491,21 +560,23 @@ export class DrivingSimulation {
         }
       }
     }
+    if (!this.activeContacts.size && this.notice?.feedback.kind === 'contact') this.notice = undefined
   }
 
-  private recordContact(contact: BlockingContact): void {
+  private recordContact(contact: BlockingContact, impactSpeed: number): void {
+    const message = contactMessage(contact)
     this.notice = {
-      feedback: {
-        kind: 'contact', message: contact.id === 'bounds' ? 'Reached the driving boundary' : contact.part === 'trailer' ? 'Trailer contact' : 'Vehicle contact',
-        point: contact.point, part: contact.part,
-      },
+      feedback: { kind: 'contact', message, point: contact.point, part: contact.part },
       until: this.elapsed + 1.35,
     }
     if (this.activeContacts.has(contact.id)) return
     this.activeContacts.add(contact.id)
     this.contactCount++
     const frame = this.replayFrame()
-    this.lastContact = { obstacleId: contact.id, part: contact.part, point: contact.point, time: frame.time, pose: frame.pose, frames: [...this.history, frame] }
+    this.lastContact = {
+      obstacleId: contact.id, obstacleStyle: contact.obstacleStyle, side: contact.side, message, impactSpeed,
+      part: contact.part, point: contact.point, time: frame.time, pose: frame.pose, frames: [...this.history, frame],
+    }
   }
 
   private updateGoal(bodies: BodyFootprint[], elapsed: number, driving: boolean): void {
@@ -524,10 +595,14 @@ export class DrivingSimulation {
       const issue = this.parkingIssue(goal, bodies)
       if (issue || driving || Math.abs(this.speed) > EPSILON) {
         this.settledSeconds = 0
-        this.goalFeedback = issue
+        if (!issue) {
+          this.goalFeedback = { kind: 'inside-goal', message: 'Inside the bay · vehicle moving' }
+        } else if (bodies.some(body => rectanglesOverlap(body, body.part === 'trailer' ? goal.trailerZone ?? goal.zone : goal.zone, PARK_FEEDBACK_MARGIN))) {
+          this.goalFeedback = issue
+        }
       } else {
         this.settledSeconds += elapsed
-        this.goalFeedback = { kind: 'settling', message: 'Hold the stop' }
+        this.goalFeedback = { kind: 'settling', message: 'Inside the bay · confirming stop' }
         if (this.settledSeconds + EPSILON >= PARK_SETTLE_SECONDS) this.finishGoal(goal)
       }
       return
@@ -540,20 +615,24 @@ export class DrivingSimulation {
     this.updateGate(goal, bodies)
   }
 
-  private parkingIssue(goal: Extract<Goal, { kind: 'park' }>, [body, trailer]: BodyFootprint[]): SimulationFeedback | undefined {
-    if (!inside(goal.zone, body)) {
-      return { kind: 'outside-goal', message: 'Vehicle footprint outside the parking area', part: 'body' }
+  private parkingIssue(goal: Extract<Goal, { kind: 'park' }>, bodies: BodyFootprint[]): SimulationFeedback | undefined {
+    for (const part of bodies) {
+      const zone = part.part === 'trailer' ? goal.trailerZone ?? goal.zone : goal.zone
+      const point = rectangleCorners(part).find(corner => !pointInRectangle(zone, corner))
+      if (point) {
+        const name = part.part === 'trailer' ? 'Trailer' : 'Vehicle'
+        const position = rectanglesOverlap(part, zone) ? 'crosses a bay line' : 'is outside the bay'
+        return { kind: 'outside-goal', message: `${name} ${position}`, part: part.part, point }
+      }
     }
-    if (trailer && !inside(goal.trailerZone ?? goal.zone, trailer)) {
-      return { kind: 'outside-goal', message: 'Trailer footprint outside the parking area', part: 'trailer' }
-    }
+    const [body, trailer] = bodies
     const tolerance = goal.tolerance ?? Math.PI / 18
     if (goal.yaw !== undefined && Math.abs(angleDifference(body.yaw, goal.yaw)) > tolerance) {
-      return { kind: 'heading', message: 'Vehicle heading outside the marked direction', part: 'body' }
+      return { kind: 'heading', message: 'Vehicle angle is outside the marked alignment', part: 'body' }
     }
     const trailerYaw = goal.trailerYaw ?? goal.yaw
     if (trailer && trailerYaw !== undefined && Math.abs(angleDifference(trailer.yaw, trailerYaw)) > tolerance) {
-      return { kind: 'heading', message: 'Trailer heading outside the marked direction', part: 'trailer' }
+      return { kind: 'heading', message: 'Trailer angle is outside the marked alignment', part: 'trailer' }
     }
     if (goal.keepClear?.some(zone => rectanglesOverlap(zone, body) || (trailer && rectanglesOverlap(zone, trailer)))) {
       return { kind: 'keep-clear', message: 'Marked area must remain clear' }
