@@ -665,8 +665,10 @@ export class DrivingSimulation {
     if (this.gate.rejected === 'wrong-entry') {
       const direction = goal.facing === 'forward' ? 'nose-first' : 'rear-first'
       this.goalFeedback = { kind: 'wrong-entry', message: `This opening requires a ${direction} crossing` }
-    } else if (this.gate.rejected || (!this.gate.armed && range.min > EPSILON)) {
-      this.goalFeedback = { kind: 'missed-gate', message: `Pending crossing · ${goal.label}` }
+    } else if (this.gate.rejected === 'missed-gate') {
+      this.goalFeedback = { kind: 'missed-gate', message: 'Crossing missed · outside the end marks' }
+    } else if (!this.gate.armed && range.min > EPSILON) {
+      this.goalFeedback = { kind: 'missed-gate', message: 'Crossing pending · approach side not crossed' }
     }
   }
 

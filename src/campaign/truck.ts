@@ -90,6 +90,7 @@ function forwardCorner(art: Site, i: Variant): Layout {
     ], [
       cue('The trailer wheels cut closer to the inside edge than the cab does. Check their path beside the low curb.', box(1, innerZ, 6.4, 5.45), { preview: 'forward', followUp: 'Use more of the open side of the turn if the trailer is closing in on that edge.' }),
       cue('Straighten the cab early so the trailer fits between the ends of the stripe.', exit, { near: box(20.8, 9.6, 29, 12), preview: 'forward' }),
+      cue('Bring the whole rig back to the approach side of the stripe, then cross between its end marks.', exit, { recovery: 'missed-gate', preview: 'off' }),
     ])], view: { center: { x: 2.8, z: 1.0 }, size: 36 },
   }
 }
@@ -146,7 +147,8 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
     : isParallel ? 'Back beside the parked truck until the trailer can turn into the curbside gap.'
       : isOffset ? 'Back alongside the bay first, then steer so the trailer moves across toward the opening.'
         : 'The trailer already faces along the diagonal bay. Keep its long side in line with the painted stripes.'
-  const hintText = dock ? (i === 0 ? 'Watch the back corner of the trailer nearest the dock opening.' : 'Watch the trailer corner nearest the post at the dock opening.')
+  const mirroredDock = dock && i === 1
+  const hintText = dock ? (mirroredDock ? 'Line up the trailer with both bay rails before backing between the parked vehicles.' : 'Watch the back corner of the trailer nearest the dock opening.')
     : isParallel ? 'Aim the back of the trailer into the open length between the parked vehicles. Leave room at the front for the cab to straighten.'
       : isOffset ? 'The bay is beside the trailer’s straight path. There’s room to make a shallow sideways move before the trailer reaches the rear line.'
         : 'Use the diagonal stripes as your straight line. Check both sides of the trailer as you back.'
@@ -157,7 +159,9 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
       cue('Back a little at a time. Watch the trailer corner at the opening and leave room for the cab to swing.', mouth, { near: turning, preview: 'reverse' }),
       cue('As the trailer lines up, straighten the cab to match. Stop with both inside the box.', tail, { near: box(bay.x, bay.z + 7.5, 9.6, 16.0, yaw), preview: 'off' }),
     ], [
-      cue(hintText, mouth, { preview: 'reverse', followUp: 'If the trailer has space but the cab is still angled, use a little forward room to straighten before backing again.' }),
+      cue(hintText, mouth, { preview: mirroredDock ? 'off' : 'reverse', followUp: mirroredDock
+        ? 'If the trailer is still angled at the opening, pull forward into the apron and line it up before backing again.'
+        : 'If the trailer has space but the cab is still angled, use a little forward room to straighten before backing again.' }),
       cue('The hitch is at its turning limit. Pull forward to bring cab and trailer closer to one line.', approach, { recovery: 'articulation', preview: 'forward' }),
     ])], view: { center: { x: x - 1.1, z: bay.z + 10.2 }, size: 37 + i },
   }

@@ -1,9 +1,9 @@
 import { campaignScenarios, loadScenario } from '../src/campaign'
 import type { Goal, ParkGoal, Point, Pose, Rectangle, Scenario } from '../src/scenario-types'
-import { DrivingSimulation, pointInRectangle, rectangleCorners, rectanglesOverlap, vehicleFootprints } from '../src/simulation'
+import { DrivingSimulation, SIMULATION_DT, pointInRectangle, rectangleCorners, rectanglesOverlap, vehicleFootprints, type DriveInput } from '../src/simulation'
 
 // Route candidates use short geometric steps. The production simulation verifies every reported witness.
-// Use --digital --compact --limit=18000 to regenerate the test fixtures after layout changes.
+// Use --digital --compact --limit=27000 to regenerate fixtures with the game's fixed step.
 
 interface Move {
   steer: number
@@ -25,11 +25,12 @@ interface SearchNode {
 const TAU = 2 * Math.PI
 const PI = Math.PI
 const TOLERANCE = 0.025
-const OBSTACLE_MARGIN = 0.11
+const OBSTACLE_MARGIN = 0.22
 const PRECISION_SPEED = 0.95
 const ACCELERATION = 3.6
 const BRAKING = 17
-const DRIVE_TIMES = [2.6, 1.32, 0.76]
+const DRIVE_TIMES = [156, 79, 46].map(frames => frames * SIMULATION_DT)
+const BRAKE_TIME = 7 * SIMULATION_DT
 const STEERING_INPUTS = [0, -1, 1, -0.55, 0.55]
 
 function angle(value: number): number {
@@ -67,7 +68,7 @@ function projectedPose(scenario: Scenario, pose: Pose, steer: number, distance: 
 function moveDistance(seconds: number): number {
   let speed = 0
   let distance = 0
-  for (const [duration, acceleration] of [[seconds, ACCELERATION], [0.12, -BRAKING]]) {
+  for (const [duration, acceleration] of [[seconds, ACCELERATION], [BRAKE_TIME, -BRAKING]]) {
     const steps = Math.ceil(duration * 120)
     const elapsed = duration / steps
     for (let i = 0; i < steps; i++) {
@@ -161,14 +162,17 @@ class SearchQueue {
 
 function replay(scenario: Scenario, moves: Move[]): DrivingSimulation {
   const sim = new DrivingSimulation(scenario)
+  const hold = (input: DriveInput, frames: number) => {
+    for (let frame = 0; frame < frames && !sim.complete; frame++) sim.step(input)
+  }
   for (const { steer, direction, seconds } of moves) {
     if (sim.needsPhaseResume) sim.resumePhase()
-    sim.step({ steer }, 0.65)
-    sim.step({ steer, precision: true, forward: direction > 0, reverse: direction < 0 }, seconds)
-    sim.step({ steer, brake: true }, 0.12)
+    hold({ steer }, 39)
+    hold({ steer, precision: true, forward: direction > 0, reverse: direction < 0 }, Math.round(seconds / SIMULATION_DT))
+    hold({ steer, brake: true }, 7)
     if (sim.contactCount > 0) return sim
   }
-  sim.step({ brake: true }, 0.42)
+  hold({ brake: true }, 25)
   return sim
 }
 

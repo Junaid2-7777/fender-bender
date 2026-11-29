@@ -144,6 +144,7 @@ test('counts a gate only when the whole vehicle crosses between the endpoints', 
   bypass.step({ forward: true }, 3)
   assert.equal(bypass.complete, false)
   assert.equal(bypass.feedback?.kind, 'missed-gate')
+  assert.equal(bypass.feedback?.message, 'Crossing missed · outside the end marks')
 })
 
 test('checks the trailer when visiting an intermediate area and crossing an ordered exit', () => {

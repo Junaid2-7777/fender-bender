@@ -35,8 +35,14 @@ const carAndSuv = ${JSON.stringify(carAndSuv)}
 const truck = ${JSON.stringify(truck)}
 const world = new GameWorld(document.querySelector('#scene'))
 world.setQuality('high', false)
-const hold = [2.6, 1.32, 0.76]
+const truckHolds = [156, 79, 46]
 const steering = { L: 'left', R: 'right', l: 'left', r: 'right' }
+
+function advance(sim, input, duration, fixed) {
+  if (fixed) {
+    for (let frame = 0; frame < duration && !sim.complete; frame++) sim.step(input)
+  } else sim.step(input, duration)
+}
 
 function frames(sc) {
   const sim = new DrivingSimulation(sc)
@@ -49,12 +55,13 @@ function frames(sc) {
     const right = isTruck ? truckMove >= 3 && truckMove < 6 : steering[code] === 'right'
     const forward = isTruck ? code[0] === 'F' : /[FLR]/.test(code)
     const input = { forward, reverse: !forward, left, right, precision: true }
-    const duration = isTruck ? hold[truckMove % 3] : sc.mode === 'car' ? 0.99903 : 1.09087
-    sim.step({ left, right, brake: !isTruck }, isTruck ? 0.65 : 0.6)
-    sim.step(input, duration / 2)
+    const duration = isTruck ? truckHolds[truckMove % 3] : sc.mode === 'car' ? 0.99903 : 1.09087
+    const halfway = isTruck ? Math.floor(duration / 2) : duration / 2
+    advance(sim, { left, right, brake: !isTruck }, isTruck ? 39 : 0.6, isTruck)
+    advance(sim, input, halfway, isTruck)
     if (sim.phaseIndex === 0) poses.push({ ...sim.pose })
-    sim.step(input, duration / 2)
-    sim.step({ left, right, brake: true }, isTruck ? 0.12 : 0.1)
+    advance(sim, input, duration - halfway, isTruck)
+    advance(sim, { left, right, brake: true }, isTruck ? 7 : 0.1, isTruck)
     if (sim.phaseIndex !== 0 || sim.complete) break
     poses.push({ ...sim.pose })
   }
