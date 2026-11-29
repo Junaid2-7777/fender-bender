@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Select **Play**, choose **Car**, **SUV**, or **Truck + trailer**, and start the first Guided job. The campaign contains 90 playable jobs. Progress and options are saved in the current browser.
+Open the local URL printed by Vite. Select **Play**, choose **Car**, **SUV**, or **Truck + trailer**, and start any maneuver's **Guided** job. Finish Guided to open **On Demand**, then finish On Demand to open **Solo** for that maneuver. The campaign contains 90 playable jobs. Progress and options are saved in the current browser.
 
 Run `npm test` for the simulation and campaign checks. Run `npm run build` and `npm run preview` to verify the production build. The `dist/` directory can be served by a static web host.
 

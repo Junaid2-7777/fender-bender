@@ -11,19 +11,40 @@ const saveWith = (done: SaveData['done'], options?: Partial<SaveData>): SaveData
   settings: {} as Settings, done, ...options,
 })
 
-test('shows the job that unlocks the selected scenario', () => {
-  assert.equal(lockReason(cars[0].variants[1], cars, saveWith({})), 'Finish Guided first')
-  assert.equal(lockReason(cars[1].variants[1], cars, saveWith({})), 'Finish the previous maneuver’s On Demand job')
-  const save = saveWith({ 'C01-A': passed, 'C01-B': passed })
-  assert.equal(lockReason(cars[0].variants[2], cars, save), '')
-  assert.equal(lockReason(cars[1].variants[0], cars, save), '')
+test('opens Guided in every maneuver and locks its other two jobs on a fresh save', () => {
+  const fresh = saveWith({})
+  for (const family of campaignFamilies) {
+    const [guided, hint, solo] = family.variants
+    assert.equal(lockReason(guided, campaignFamilies, fresh), '', guided.id)
+    assert.equal(lockReason(hint, campaignFamilies, fresh), 'Finish Guided first', hint.id)
+    assert.equal(lockReason(solo, campaignFamilies, fresh), 'Finish On Demand first', solo.id)
+  }
 })
 
-test('continues required jobs before leaving incomplete solo challenges in the way', () => {
+test('unlocks later sub-levels only through completion in the same maneuver', () => {
+  const [guided, hint, solo] = cars[9].variants
+  const otherFamily = { 'C09-A': passed, 'C09-B': passed }
+  const guidedComplete = { ...otherFamily, [guided.id]: { clean: false, contacts: 1, hints: 0 } }
+  assert.equal(lockReason(hint, cars, saveWith(otherFamily)), 'Finish Guided first')
+  assert.equal(lockReason(hint, cars, saveWith(guidedComplete)), '')
+  assert.equal(lockReason(solo, cars, saveWith(guidedComplete)), 'Finish On Demand first')
+  assert.equal(lockReason(solo, cars, saveWith({ ...guidedComplete, [hint.id]: passed })), '')
+})
+
+test('keeps a recorded job replayable when loading old progress', () => {
+  assert.equal(lockReason(cars[9].variants[2], cars, saveWith({ 'C10-C': passed })), '')
+})
+
+test('resumes the last job or its own next sub-level before offering another maneuver', () => {
+  assert.equal(nextUnfinished(cars, saveWith({}, { lastLevel: 'C06-A' }))?.id, 'C06-A')
+  assert.equal(nextUnfinished(cars, saveWith({ 'C06-A': passed }, { lastLevel: 'C06-A' }))?.id, 'C06-B')
+  assert.equal(nextUnfinished(cars, saveWith({ 'C06-A': passed, 'C06-B': passed }, { lastLevel: 'C06-B' }))?.id, 'C06-C')
+})
+
+test('offers another Guided or On Demand job when there is no recent family in this class', () => {
   const save = saveWith({ 'C01-A': passed, 'C01-B': passed })
   assert.equal(nextUnfinished(cars, save)?.id, 'C02-A')
-  assert.equal(nextUnfinished(cars, { ...save, lastLevel: 'C01-C' })?.id, 'C01-C')
-  assert.equal(nextUnfinished(cars, { ...save, lastLevel: 'C06-A' })?.id, 'C02-A')
+  assert.equal(nextUnfinished(cars, { ...save, lastLevel: 'S01-A' })?.id, 'C02-A')
 })
 
 test('preserves the remembered family independently for each vehicle class', () => {
