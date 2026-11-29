@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, ExtrudeGeometry, Group,
+  BoxGeometry, CanvasTexture, Color, CylinderGeometry, ExtrudeGeometry, Group,
   IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape,
   SphereGeometry, SRGBColorSpace, type Material, type Object3D,
 } from 'three'
@@ -57,7 +57,6 @@ const solidBox = new BoxGeometry(1, 1, 1)
 const postCylinder = new CylinderGeometry(0.5, 0.5, 1, 10)
 const capCylinder = new CylinderGeometry(0.5, 0.5, 1, 10)
 const coneGeometry = new CylinderGeometry(0.06, 0.5, 1, 12)
-const roundGlow = new CircleGeometry(1, 40)
 const dome = new SphereGeometry(1, 24, 7, 0, Math.PI * 2, 0, Math.PI / 2)
 const shrub = new IcosahedronGeometry(1, 1)
 const signGeometry = new PlaneGeometry(1, 1)
@@ -522,19 +521,48 @@ export class SceneArt {
 
   private addLamps(parent: Group, width: number, length: number): void {
     const dark = this.surface(this.palette.plinth, 0.66)
-    const lamp = this.flat('#fff0c7', 0.92)
+    const night = this.scenario.theme === 'night'
+    const lamp = night ? this.practicalLight() : this.flat('#fff0c7', 0.92)
     for (const [x, z] of [[-width / 2 - 1.0, -length * 0.41], [width / 2 + 1.03, length * 0.37]]) {
+      const roadward = -Math.sign(x)
+      const head = night ? x + roadward * 0.18 : x
       this.post(parent, x, z, 0.13, 3.1, dark)
-      this.box(parent, x, 3.02, z, 0.32, 0.14, 0.66, dark)
-      this.box(parent, x, 2.94, z, 0.28, 0.046, 0.47, lamp, false)
-      if (this.scenario.theme === 'night') {
-        const glow = new Mesh(roundGlow, this.flat('#ffe6a5', 0.12))
-        glow.rotation.x = -Math.PI / 2
-        glow.position.set(x, 0.019, z)
-        glow.scale.setScalar(2.25)
-        parent.add(glow)
-      }
+      this.box(parent, head, 3.02, z, night ? 0.49 : 0.32, 0.14, 0.66, dark)
+      this.box(parent, head, 2.94, z, 0.28, 0.046, 0.47, lamp, false)
+      if (night) this.addLightPool(parent, head + roadward * 0.59, z, 7.2, 6.3)
     }
+  }
+
+  private practicalLight(): Material {
+    return this.flat('#efbf87')
+  }
+
+  private addLightPool(parent: Group, x: number, z: number, width: number, length: number): void {
+    const key = 'night practical light spill'
+    let material = this.materials.get(key)
+    if (!material) {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 128
+      const context = canvas.getContext('2d')!
+      const falloff = context.createRadialGradient(64, 64, 1, 64, 64, 63)
+      falloff.addColorStop(0, '#ffd18b72')
+      falloff.addColorStop(0.30, '#f1a85944')
+      falloff.addColorStop(0.61, '#dc853319')
+      falloff.addColorStop(1, '#dc853300')
+      context.fillStyle = falloff
+      context.fillRect(0, 0, 128, 128)
+      const map = new CanvasTexture(canvas)
+      map.colorSpace = SRGBColorSpace
+      this.owned.add(map)
+      material = new MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false })
+      this.materials.set(key, material)
+    }
+    const pool = new Mesh(signGeometry, material)
+    pool.rotation.x = -Math.PI / 2
+    pool.position.set(x, 0.018, z)
+    pool.scale.set(width, length, 1)
+    pool.name = 'Batchable ground marks'
+    parent.add(pool)
   }
 
   trees(): Rectangle[] {
@@ -808,6 +836,9 @@ export class SceneArt {
     this.box(group, 0, height + 0.07, length * 0.12, width * 0.76, 0.17, length * 0.76, roof)
     this.box(group, side * (width * 0.35 + 0.02), height * 0.35, length * 0.04, 0.06, height * 0.7, length * 0.17, door, false)
     this.box(group, 0, height + 0.22, length * 0.22, width * 0.26, 0.18, length * 0.18, door)
+    if (this.scenario.theme === 'night') {
+      this.box(group, side * (width * 0.35 + 0.06), height * 0.63, length * 0.04, 0.025, 0.105, length * 0.13, this.practicalLight(), false)
+    }
   }
 
   private buildLandmark(group: Group, obstacle: Obstacle, originalHeight: number): void {
@@ -815,10 +846,11 @@ export class SceneArt {
     const motif = landmarks.find(([pattern]) => pattern.test(place))?.[1] ?? themeLandmarks[this.scenario.theme]
     const { width, length } = obstacle
     const side = this.inwardSide(obstacle)
+    const night = this.scenario.theme === 'night'
     const chalk = this.surface('#bdb39d')
     const steel = this.surface('#50676a')
     const shade = this.surface('#334e57')
-    const warmGlass = this.surface(this.scenario.theme === 'night' ? '#bb926b' : '#759197', 0.54)
+    const warmGlass = this.surface(night ? '#bb926b' : '#759197', 0.54)
     const accent = this.surface(obstacle.color ?? this.palette.trim)
 
     if (motif === 'street') {
@@ -888,6 +920,10 @@ export class SceneArt {
         this.box(group, side * (width / 2 + 0.28), height * 0.70, 0, 0.62, 0.20, length * 0.62, chalk)
         for (const z of [-0.28, -0.1, 0.1, 0.28]) this.post(group, side * (width / 2 + 0.53), length * z, 0.15, height * 0.69, chalk)
         this.box(group, side * (width / 2 + 0.037), height * 0.32, 0, 0.075, height * 0.62, length * 0.38, shade, false)
+        if (night) {
+          this.box(group, side * (width / 2 + 0.082), height * 0.55, 0, 0.021, 0.16, length * 0.31, this.practicalLight(), false)
+          this.addLightPool(group, side * (width / 2 + 0.92), 0, 3.8, length * 0.59)
+        }
         break
       case 'deck':
         this.box(group, 0, height + 0.29, 0, width * 0.86, 0.47, length * 0.90, chalk)
@@ -908,13 +944,39 @@ export class SceneArt {
           for (const bar of [0.12, 0.21, 0.30, 0.39, 0.48]) this.box(group, side * (width / 2 + 0.082), height * bar, z, 0.022, 0.028, length * 0.17, shade, false)
           this.box(group, side * (width / 2 + 0.22), height * 0.66, z, 0.48, 0.093, length * 0.25, ochre, true)
         }
+        if (night) {
+          const z = -length * 0.30
+          this.box(group, side * (width / 2 + 0.13), height * 0.58, z, 0.028, 0.15, length * 0.15, this.practicalLight(), false)
+          this.addLightPool(group, side * (width / 2 + 0.82), z, 3.3, length * 0.42)
+        }
         break
       }
-      case 'studio':
+      case 'studio': {
+        const sortingYard = night && /sorting yard/.test(place)
         this.box(group, side * (width / 2 + 0.31), height * 0.49, 0, 0.76, 0.22, length * 0.56, chalk)
-        this.box(group, side * (width / 2 + 0.66), height * 0.49 + 0.112, 0, 0.052, 0.10, length * 0.51, warmGlass, false)
+        this.box(group, side * (width / 2 + 0.66), height * 0.49 + 0.112, 0, 0.052, 0.10, length * 0.51,
+          night && !sortingYard ? this.practicalLight() : warmGlass, false)
         this.box(group, side * (width / 2 + 0.033), height * 0.29, 0, 0.048, height * 0.55, length * 0.48, shade, false)
+        if (night) {
+          const light = this.practicalLight()
+          if (sortingYard) {
+            // A pair of high service windows leaves the idle loading doors dark.
+            for (const offset of [-0.16, -0.03]) {
+              this.box(group, side * (width / 2 + 0.06), height * 0.69, length * offset, 0.035, 0.29, length * 0.095, light, false)
+            }
+          } else {
+            const serviceDoor = /load-out|stage door|loading apron/.test(place)
+            const offsets = serviceDoor ? [0.14] : [-0.16, 0.03]
+            for (const offset of offsets) {
+              this.box(group, side * (width / 2 + 0.066), height * 0.27, length * offset,
+                0.03, height * (serviceDoor ? 0.12 : 0.21), length * 0.105, light, false)
+            }
+          }
+          this.addLightPool(group, side * (width / 2 + 0.98), length * (sortingYard ? -0.10 : 0),
+            3.9, length * (sortingYard ? 0.39 : 0.71))
+        }
         break
+      }
       case 'shop':
         this.addGable(group, width + 0.18, length + 0.27, height + 0.08, 0.72, steel)
         this.box(group, side * (width / 2 + 0.05), height * 0.40, 0, 0.073, height * 0.49, length * 0.66, warmGlass, false)
