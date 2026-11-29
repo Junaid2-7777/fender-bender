@@ -48,7 +48,7 @@ test('Canal promenade coaches each part of the nose-first route as the car reach
   const scenario = await loadScenario('C03-A')
   const { cues } = scenario.phases[0]
   const instruction = (at: Pose, step = 0) => pickCue(cues, at, step, 'guided')?.text ?? ''
-  assert.match(instruction(scenario.spawn), /drive straight.*turn left at the dashed bend/i)
+  assert.match(instruction(scenario.spawn), /drive straight.*steer left at the sign/i)
   assert.match(instruction({ x: 2.59, z: -5.38, yaw: .4 }), /release steering.*diagonally/i)
   assert.match(instruction({ x: 4.65, z: -.45, yaw: .4 }), /steer right/i)
   assert.match(instruction({ x: 4.48, z: 1.06, yaw: 0 }, 1), /brake with the whole car inside/i)

@@ -66,7 +66,7 @@ function stagingPad(art: Site, i: Variant, reverse: boolean): Layout {
     bounds: box(0, reverse ? 0.5 : -5.0, 34, reverse ? 54.4 : 49), obstacles,
     phases: [phase(reverse ? 'Back between the parked vehicles' : 'Steer around the parked vehicle',
       [markedRigPark('Stop with cab and trailer inside the lines', bay)], reverse
-        ? [cue('Back slowly until the dashed line bends.', approach, { preview: 'reverse' }),
+        ? [cue('Back slowly. Steer left at the sign.', approach, { preview: 'reverse' }),
           cue('Steer left briefly, then release the steering. Watch the trailer pass the parked pickup.', bay, {
             near: box(-1.55, bay.z + 12.8, 6.3, 8.1), preview: 'reverse',
           }),

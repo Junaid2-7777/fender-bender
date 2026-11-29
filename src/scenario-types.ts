@@ -14,10 +14,19 @@ export interface Pose extends Point {
   trailerYaw?: number
 }
 
+export type GuidedSteering = 'left' | 'right' | 'center'
+
+export interface GuidedSteeringCue {
+  /** Index of the route point where this steering input begins. */
+  at: number
+  action: GuidedSteering
+}
+
 export interface GuidedSegment {
   step: number
   direction: 'forward' | 'reverse'
   points: readonly Pose[]
+  steering: readonly GuidedSteeringCue[]
 }
 
 /** One list of movement segments for each job phase. */

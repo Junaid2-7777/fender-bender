@@ -15,7 +15,7 @@ npm run dev
 
 Open the local address Vite prints. Pick **Play**, then choose **Car**, **SUV**, or **Truck + trailer**. There are 10 maneuvers per vehicle class and three jobs per maneuver, for 90 jobs in total. You can start any maneuver immediately. Each job loads only the models it uses. Progress and options stay in the current browser.
 
-- **1 · Guided.** Follow the dashed line and use the coach’s Forward or Reverse instruction. Stop at a crossbar before changing direction. If you hit something, you can back away and carry on.
+- **1 · Guided.** Follow the dashed line and steer left or right at the marked points. **Center wheel** means release steering. Steering cues name the control to use in either gear. Stop at a crossbar before changing between forward and reverse. If you hit something, you can back away and carry on.
 - **2 · On Demand.** Play a tighter layout and use **Hint** if you get stuck. A collision ends the run.
 - **3 · Solo.** Take on the tightest layout with the objective and road markings. A collision ends the run.
 

@@ -102,7 +102,7 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
         cue('Use the curb to check your angle. Stop with the whole car inside the box.', bay, { step: 1, preview: 'off' })]
       : i === 0
         ? [
-          { text: 'Drive straight. Turn left at the dashed bend.', step: 0, preview: 'off' },
+          { text: 'Drive straight. Steer left at the sign.', step: 0, preview: 'off' },
           { text: 'At the end of the curve, release steering and follow the line diagonally into the space.', near: box(3.65, -3.33, 2.3, 4.8), step: 0, preview: 'off' },
           { text: 'When the line bends back, steer right until the car points along the curb.', near: box(4.775, .55, 1.75, 3.4), step: 0, preview: 'off' },
           { text: 'Line up with the curb and brake with the whole car inside the box.', step: 1, preview: 'off' },

@@ -2,7 +2,7 @@ import { pickCue, sameHintPose } from './coaching'
 import { Controls } from './controls'
 import type { DrivingInput } from './controls'
 import { GameAudio } from './audio'
-import { GuidedNavigation } from './guided-navigation'
+import { GuidedNavigation, type GuidedMove } from './guided-navigation'
 import { displayKey } from './settings'
 import type { Action, Settings } from './settings'
 import type { Cue, Point, Pose, Rectangle, Scenario, VehicleSpec } from './scenario-types'
@@ -24,6 +24,7 @@ export interface ReplayPlayback {
 
 const touchMedia = window.matchMedia('(any-pointer: coarse)')
 const idleDelay = 48
+const steeringText = { left: 'Steer left', right: 'Steer right', center: 'Center wheel' } as const
 
 function sameInput(a: DrivingInput, b: DrivingInput): boolean {
   return a.forward === b.forward && a.reverse === b.reverse && a.left === b.left &&
@@ -119,6 +120,7 @@ export class GameSession {
     objectiveStep: HTMLElement
     guide: HTMLElement
     guideTitle: HTMLElement
+    guideGear: HTMLElement
     guideCopy: HTMLElement
     contact: HTMLElement
     contactText: HTMLElement
@@ -155,7 +157,7 @@ export class GameSession {
     const get = (selector: string) => host.querySelector<HTMLElement>(selector)!
     this.nodes = {
       goal: get('#hud-goal'), status: get('#hud-status'), objectiveStep: get('#hud-step'), guide: get('#guide'),
-      guideTitle: get('#guide-title'), guideCopy: get('#guide-copy'), contact: get('#contact'),
+      guideTitle: get('#guide-title'), guideGear: get('#guide-gear'), guideCopy: get('#guide-copy'), contact: get('#contact'),
       contactText: get('#contact-text'), speed: get('#speed'), precision: get('#precision-status'), brake: get('#brake-status'),
       vehicleMarker: get('#vehicle-marker'),
       coachButton: host.querySelector<HTMLButtonElement>('#coach-button'),
@@ -645,7 +647,7 @@ export class GameSession {
     const step = this.state === 'results' ? Math.min(sim.stepIndex, sim.phase.goals.length - 1) : sim.stepIndex
     const bayIssue = this.touched && !contactPoint && this.state === 'driving' && Math.abs(sim.speed) < .03 &&
       (feedback?.kind === 'outside-goal' || feedback?.kind === 'turn-boundary') ? feedback.point : undefined
-    this.updateGuide(cue, !!guided, followUp, route?.segment.direction)
+    this.updateGuide(cue, !!guided, followUp, route)
     this.updateHud(now)
     const compactHud = this.compactFramingDirty && this.state === 'driving' && !this.viewport && !this.overview
       ? this.host.classList.contains('compact-drive') ? this.hudObstacles() : []
@@ -684,11 +686,13 @@ export class GameSession {
     return replay.frames.find(frame => frame.time >= target) ?? replay.frames.at(-1)
   }
 
-  private updateGuide(cue: Cue | undefined, guided: boolean, followUp: boolean, direction?: 'forward' | 'reverse'): void {
-    const { guide, guideTitle, guideCopy, coachButton, hintButton } = this.nodes
-    guide.hidden = !cue && !direction
-    if (direction || cue) {
-      this.setText(guideTitle, direction ? `Coach · ${direction === 'forward' ? 'Forward' : 'Reverse'}` : guided ? 'Coach' : followUp ? 'Next move' : 'Hint')
+  private updateGuide(cue: Cue | undefined, guided: boolean, followUp: boolean, route?: GuidedMove): void {
+    const { guide, guideTitle, guideGear, guideCopy, coachButton, hintButton } = this.nodes
+    guide.hidden = !cue && !route
+    if (route || cue) {
+      guideGear.hidden = !route
+      if (route) this.setText(guideGear, route.segment.direction === 'forward' ? 'Forward' : 'Reverse')
+      this.setText(guideTitle, route ? steeringText[route.steering.action] : guided ? 'Coach' : followUp ? 'Next move' : 'Hint')
       this.setText(guideCopy, cue ? (followUp ? cue.followUp ?? cue.text : cue.text) : 'Follow the arrows on the dashed line.')
     }
     if (coachButton) coachButton.hidden = this.state !== 'driving' || this.hiddenCue === undefined

@@ -1,9 +1,9 @@
 import {
-  BoxGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry,
-  Quaternion, RingGeometry, SRGBColorSpace, Vector3,
+  BoxGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera,
+  PlaneGeometry, Quaternion, RingGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector2, Vector3,
 } from 'three'
 import { guidingEdge, type GuidedMove } from '../guided-navigation'
-import type { Goal, GuidedSegment, Point, Rectangle, VehicleSpec } from '../scenario-types'
+import type { Goal, GuidedSegment, GuidedSteering, Point, Rectangle, VehicleSpec } from '../scenario-types'
 import { inZone } from './scene-art'
 
 const flatGeometry = new BoxGeometry(1, 1, 1)
@@ -12,6 +12,14 @@ const issueGeometry = new RingGeometry(0.26, 0.38, 20)
 const up = new Vector3(0, 1, 0)
 const railTarget = 12
 const maxRailSteps = railTarget * 2 - 1 // The longest stride-1 forecast uses all of these.
+const routeColor = '#ffd269'
+const steeringStickerAnchor = .68
+const steeringStickerSize = { width: 256, height: 112 }
+const steeringLabels: Record<GuidedSteering, { symbol: string; caption: string }> = {
+  left: { symbol: '←', caption: 'LEFT' },
+  right: { symbol: '→', caption: 'RIGHT' },
+  center: { symbol: '⊙', caption: 'CENTER' },
+}
 
 type Stroke = (x: number, z: number, width: number, depth: number, y: number, yaw?: number) => void
 
@@ -79,6 +87,43 @@ function flat(color: string, opacity = 1): MeshBasicMaterial {
 
 function markerInk(color: string): MeshBasicMaterial {
   return new MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })
+}
+
+function steeringSticker(action: GuidedSteering): SpriteMaterial {
+  const { symbol, caption } = steeringLabels[action]
+  const canvas = document.createElement('canvas')
+  canvas.width = steeringStickerSize.width
+  canvas.height = steeringStickerSize.height
+  const context = canvas.getContext('2d')!
+  context.beginPath()
+  context.roundRect(6, 6, 244, 77, 12)
+  context.fillStyle = '#0a151b'
+  context.fill()
+  context.strokeStyle = routeColor
+  context.lineWidth = 4
+  context.stroke()
+
+  context.fillStyle = routeColor
+  const anchor = canvas.width * steeringStickerAnchor
+  context.beginPath()
+  context.moveTo(anchor - 12, 83)
+  context.lineTo(anchor + 12, 83)
+  context.lineTo(anchor, 111)
+  context.fill()
+
+  context.textBaseline = 'middle'
+  context.font = 'bold 43px Arial, sans-serif'
+  const captionWidth = context.measureText(caption).width
+  const symbolWidth = 40
+  const start = (canvas.width - captionWidth - symbolWidth) / 2
+  context.fillText(caption, start + symbolWidth, 47)
+  context.font = 'bold 36px Arial, sans-serif'
+  context.textAlign = 'center'
+  context.fillText(symbol, start + 15, 45)
+
+  const map = new CanvasTexture(canvas)
+  map.colorSpace = SRGBColorSpace
+  return new SpriteMaterial({ map, depthTest: false, depthWrite: false, toneMapped: false })
 }
 
 function clearInstances(group: Group): void {
@@ -185,13 +230,15 @@ export class Marks {
   private readonly pathRails = new PathStrokes(this.path, this.pathInk)
   private readonly pathGhost = new PathStrokes(this.path, this.ghostInk)
   private readonly pathEnd = new PathStrokes(this.path, this.traceInk)
-  private readonly routeInk = flat('#ffd269')
+  private readonly routeInk = flat(routeColor)
   private readonly routeShadow = flat('#26312b')
   private readonly routePaint = new PathStrokes(this.route, this.routeInk)
   private readonly routeBacking = new PathStrokes(this.route, this.routeShadow)
   private readonly hitInk = markerInk('#fa9a7f')
   private readonly hitBacking = markerInk('#252024')
   private readonly glyphs = new Map<string, MeshBasicMaterial>()
+  private readonly steeringStickers = new Map<GuidedSteering, SpriteMaterial>()
+  private steeringSign?: Sprite
   private goalSet?: readonly Goal[]
   private current = -1
   private highContrast = false
@@ -199,6 +246,7 @@ export class Marks {
   private assistFocus?: Rectangle
   private routeSegment?: GuidedSegment
   private routeFrom = -1
+  private routeNextSteering?: GuidedMove['nextSteering']
 
   constructor() {
     this.model.add(this.goals, this.route, this.path, this.focus, this.hit, this.issue)
@@ -224,7 +272,7 @@ export class Marks {
     this.goalInk.color.set(high ? '#e7fff2' : '#a9e5cb')
     this.paper.color.set(high ? '#ffe451' : '#f4d78b')
     this.focusInk.color.set(high ? '#ffdb58' : '#f3d799')
-    this.routeInk.color.set(high ? '#fff37a' : '#ffd269')
+    this.routeInk.color.set(high ? '#fff37a' : routeColor)
     this.routeShadow.color.set(high ? '#101713' : '#26312b')
     this.traceInk.opacity = high ? 0.89 : 0.65
     this.pathInk.opacity = high ? .66 : .40
@@ -348,9 +396,10 @@ export class Marks {
 
   showRoute(move: GuidedMove | undefined, vehicle: VehicleSpec): void {
     this.route.visible = !!move
-    if (!move || (this.routeSegment === move.segment && this.routeFrom === move.from)) return
+    if (!move || (this.routeSegment === move.segment && this.routeFrom === move.from && this.routeNextSteering === move.nextSteering)) return
     this.routeSegment = move.segment
     this.routeFrom = move.from
+    this.routeNextSteering = move.nextSteering
     const { points, direction } = move.segment
     const capacity = points.length * 2 + 1
     this.routeBacking.begin(capacity)
@@ -363,6 +412,7 @@ export class Marks {
     const start = Math.max(0, move.from - 1)
     let previous = guidingEdge(points[start], vehicle, direction)
     let distance = 0
+    if (this.steeringSign) this.steeringSign.visible = false
     for (let index = start + 1; index < points.length && distance < 14; index++) {
       const point = guidingEdge(points[index], vehicle, direction)
       const dx = point.x - previous.x
@@ -381,11 +431,46 @@ export class Marks {
           paint(previous.x + dx / 2, previous.z + dz / 2, .145, length * .57, yaw)
         }
       }
+      if (move.nextSteering?.at === index) {
+        paint(point.x, point.z, .34, .34, Math.PI / 4)
+        this.showSteeringSign(point, move.nextSteering.action)
+      }
       distance += length
       previous = point
     }
     this.routeBacking.finish()
     this.routePaint.finish()
+  }
+
+  private showSteeringSign(point: Point, action: GuidedSteering): void {
+    let sticker = this.steeringStickers.get(action)
+    if (!sticker) {
+      sticker = steeringSticker(action)
+      this.steeringStickers.set(action, sticker)
+    }
+    let sign = this.steeringSign
+    if (!sign) {
+      const marker = new Sprite(sticker)
+      // Favor the open side of the board beside the right-hand coach panel.
+      marker.center.set(steeringStickerAnchor, 0)
+      marker.renderOrder = 1
+      marker.frustumCulled = false
+      const viewport = new Vector2()
+      // Keep the lettering readable at gameplay and overview zoom levels.
+      marker.onBeforeRender = (renderer, _scene, camera) => {
+        if (!(camera instanceof OrthographicCamera)) return
+        const worldUnitsPerPixel = (camera.top - camera.bottom) / (camera.zoom * renderer.getSize(viewport).y)
+        const width = 62 * worldUnitsPerPixel
+        marker.scale.set(width, width * steeringStickerSize.height / steeringStickerSize.width, 1)
+        marker.updateMatrixWorld()
+      }
+      this.route.add(marker)
+      this.steeringSign = marker
+      sign = marker
+    }
+    sign.material = sticker
+    sign.position.set(point.x, .09, point.z)
+    sign.visible = true
   }
 
   showPath(sweep?: readonly { bodies?: readonly Rectangle[] }[]): void {
@@ -435,8 +520,9 @@ export class Marks {
     if (point) this.issue.position.set(point.x, 0.05, point.z)
   }
 
-  glyphMaterials(): Iterable<MeshBasicMaterial> {
-    return this.glyphs.values()
+  *glyphMaterials(): Iterable<MeshBasicMaterial | SpriteMaterial> {
+    yield* this.glyphs.values()
+    yield* this.steeringStickers.values()
   }
 
   dispose(): void {
@@ -448,7 +534,7 @@ export class Marks {
     this.routePaint.dispose()
     this.routeBacking.dispose()
     for (const group of this.focus.children) if (group instanceof Group) clearInstances(group)
-    for (const material of this.glyphs.values()) {
+    for (const material of this.glyphMaterials()) {
       material.map?.dispose()
       material.dispose()
     }

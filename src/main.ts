@@ -380,7 +380,7 @@ function showGameDialog(focusSelector?: string): void {
     const firstRun = meta.assistance === 'guided'
       && !familiesFor(meta.mode).some(family => family.variants.some(variant => save.done[variant.id]))
     const introduction = firstRun ? drivingControls(save.settings, isTouch) : ''
-    const rule = meta.guidedRoute ? '<span class="brief-rule brief-rule--guided">Follow the arrows. Stop at crossbars.</span>'
+    const rule = meta.guidedRoute ? '<span class="brief-rule brief-rule--guided">Follow steering signs. Stop at crossbars.</span>'
       : meta.assistance === 'guided' ? '' : '<span class="brief-rule">Contact ends this run.</span>'
     dialogContent('game', panel(tag, meta.place, `<p>${safe(meta.objective)}${rule}</p>${introduction}`,
       button('start-drive', 'Start driving', { primary: true }) + button('level-select', 'Level select')),

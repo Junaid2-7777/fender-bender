@@ -98,13 +98,13 @@ export const turnaroundApproach: readonly TruckMove[] = [
 export const turnaroundLoop: readonly TruckMove[] = [...turnaroundApproach, ['FL', 187], ['F', 1680]]
 export const turnaroundExit: TruckMove = ['FR', 326]
 
-type StepObserver = (previous: Pose, phaseIndex: number, stepIndex: number) => void
+type StepObserver = (previous: Pose, phaseIndex: number, stepIndex: number, input: Readonly<DriveInput>) => void
 
 export function holdFrames(sim: DrivingSimulation, input: DriveInput, frames: number, observe?: StepObserver): void {
   for (let frame = 0; frame < frames && !sim.complete && !sim.needsPhaseResume; frame++) {
     const { pose, phaseIndex, stepIndex } = sim
     sim.step(input)
-    observe?.(pose, phaseIndex, stepIndex)
+    observe?.(pose, phaseIndex, stepIndex, input)
   }
 }
 

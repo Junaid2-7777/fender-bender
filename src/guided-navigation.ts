@@ -1,14 +1,34 @@
-import type { GuidedRoute, GuidedSegment, Point, Pose, VehicleSpec } from './scenario-types'
+import type { GuidedRoute, GuidedSegment, GuidedSteeringCue, Point, Pose, VehicleSpec } from './scenario-types'
 import { vehicleFootprints } from './simulation'
 
 export interface GuidedMove {
   segment: GuidedSegment
   from: number
   stopAtEnd: boolean
+  steering: GuidedSteeringCue
+  nextSteering?: GuidedSteeringCue
 }
 
 function angleBetween(a: number, b: number): number {
   return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+}
+
+function moveAt(segment: GuidedSegment, from: number, stopAtEnd: boolean, pose: Pose): GuidedMove {
+  let reached = from
+  if (from > 0) {
+    const point = segment.points[from]
+    const before = segment.points[from - 1]
+    const dx = point.x - before.x
+    const dz = point.z - before.z
+    // Nearest-sample selection can jump half a dash early. Switch the instruction at the sign.
+    if ((pose.x - point.x) * dx + (pose.z - point.z) * dz < -.035 * Math.hypot(dx, dz)) reached--
+  }
+  const next = segment.steering.findIndex(cue => cue.at > reached)
+  return {
+    segment, from, stopAtEnd,
+    steering: next < 0 ? segment.steering.at(-1)! : segment.steering[next - 1],
+    nextSteering: segment.steering[next],
+  }
 }
 
 /** Follow the nearby portion of a clean example. The route never controls the vehicle. */
@@ -57,9 +77,9 @@ export class GuidedNavigation {
       this.segment++
       this.point = 0
       const following = segments[this.segment + 1]
-      return { segment: next, from: 0, stopAtEnd: following?.step === step && following.direction !== next.direction }
+      return moveAt(next, 0, following?.step === step && following.direction !== next.direction, pose)
     }
-    return { segment, from: this.point, stopAtEnd }
+    return moveAt(segment, this.point, stopAtEnd, pose)
   }
 }
 

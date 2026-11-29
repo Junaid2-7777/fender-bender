@@ -317,6 +317,8 @@ button:disabled { cursor: default; opacity: .55; }
 }
 .guide div { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
 .guide strong { color: var(--road); font-size: .78rem; font-weight: 750; }
+.guide-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: .05rem .4rem; }
+#guide-gear { color: var(--muted); font-size: .86em; font-weight: 650; white-space: nowrap; }
 .guide p { font-size: .85rem; line-height: 1.38; margin-top: .15rem; }
 .guide button { border: 0; background: transparent; color: var(--chalk); font-size: 1.2rem; line-height: 1; width: 30px; height: 30px; }
 #coach-button { position: absolute; top: calc(var(--edge-top) + 3.4rem); right: var(--edge-right); }
@@ -636,7 +638,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 }
 .compact-drive .game-actions .button { min-width: 44px; min-height: 44px; padding-inline: .55rem; }
 .compact-drive .guide {
-  width: min(15rem, 36vw);
+  width: min(15rem, 38vw);
   max-height: calc(100svh - var(--edge-top) - var(--edge-bottom) - 3.35rem - 49px);
   overflow: auto;
 }
