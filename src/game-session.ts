@@ -12,6 +12,7 @@ import { GameWorld } from './world/game-world'
 
 type SessionState = 'brief' | 'driving' | 'paused' | 'phase' | 'results' | 'replay' | 'restoring'
 type Quality = 'low' | 'medium' | 'high'
+type HoldAction = Exclude<keyof DrivingInput, 'precision'>
 
 export interface ReplayPlayback {
   elapsed: number
@@ -90,6 +91,14 @@ export class GameSession {
     speed: HTMLElement
     precision: HTMLElement
     brake: HTMLElement
+    coachButton: HTMLButtonElement | null
+    hintButton: HTMLButtonElement | null
+    overviewButton: HTMLButtonElement | null
+    slowButton: HTMLButtonElement | null
+    transmission: HTMLElement | null
+    gears: NodeListOf<HTMLElement>
+    holds: { button: HTMLButtonElement; action: HoldAction }[]
+    hudObstacles: NodeListOf<HTMLElement>
   }
 
   constructor(
@@ -113,6 +122,18 @@ export class GameSession {
       guideTitle: get('#guide-title'), guideCopy: get('#guide-copy'), contact: get('#contact'),
       contactText: get('#contact-text'), speed: get('#speed'), precision: get('#precision-status'), brake: get('#brake-status'),
       vehicleMarker: get('#vehicle-marker'),
+      coachButton: host.querySelector<HTMLButtonElement>('#coach-button'),
+      hintButton: host.querySelector<HTMLButtonElement>('#hint-button'),
+      overviewButton: host.querySelector<HTMLButtonElement>('#overview-button'),
+      slowButton: host.querySelector<HTMLButtonElement>('[data-action="precision"]'),
+      transmission: host.querySelector<HTMLElement>('.transmission'),
+      gears: host.querySelectorAll<HTMLElement>('[data-gear]'),
+      holds: Array.from(host.querySelectorAll<HTMLButtonElement>('[data-hold]'), button => ({
+        button, action: button.dataset.hold as HoldAction,
+      })),
+      hudObstacles: host.querySelectorAll<HTMLElement>(
+        '.game-job, .game-actions .button, .objective-card, .guide, #coach-button, .contact, .drive-hud, .touch-steering, .touch-motion',
+      ),
     }
     this.world = new GameWorld(get('#world'))
     this.world.setQuality(this.quality, false)
@@ -216,7 +237,7 @@ export class GameSession {
     this.hint = undefined
     this.neutral()
     this.invalidate(true)
-    const control = this.host.querySelector<HTMLButtonElement>(this.scenario.assistance === 'hint' ? '#hint-button' : '#coach-button')
+    const control = this.scenario.assistance === 'hint' ? this.nodes.hintButton : this.nodes.coachButton
     if (control) {
       control.hidden = false
       control.focus()
@@ -606,15 +627,14 @@ export class GameSession {
   }
 
   private updateGuide(cue: Cue | undefined, guided: boolean, followUp: boolean): void {
-    const { guide, guideTitle, guideCopy } = this.nodes
+    const { guide, guideTitle, guideCopy, coachButton, hintButton } = this.nodes
     guide.hidden = !cue
     if (cue) {
       this.setText(guideTitle, guided ? 'Coach' : followUp ? 'Next move' : 'Hint')
       this.setText(guideCopy, followUp ? cue.followUp ?? cue.text : cue.text)
     }
-    const coachButton = this.host.querySelector<HTMLElement>('#coach-button')
     if (coachButton) coachButton.hidden = this.state !== 'driving' || !this.hiddenCue || this.hiddenCue !== this.guideCue
-    this.host.querySelector('#hint-button')?.setAttribute('aria-pressed', String(!!cue && !guided))
+    this.setPressed(hintButton, !!cue && !guided)
   }
 
   private updateVehicleMarker(): void {
@@ -652,9 +672,7 @@ export class GameSession {
   }
 
   private hudObstacles(): DOMRect[] {
-    return Array.from(this.host.querySelectorAll<HTMLElement>(
-      '.game-job, .game-actions .button, .objective-card, .guide, #coach-button, .contact, .drive-hud, .touch-steering, .touch-motion',
-    ), element => element.getBoundingClientRect()).filter(rect => rect.width && rect.height)
+    return Array.from(this.nodes.hudObstacles, element => element.getBoundingClientRect()).filter(rect => rect.width && rect.height)
   }
 
   private updateHud(now: number): void {
@@ -682,21 +700,20 @@ export class GameSession {
     this.nodes.precision.hidden = !this.lastDriveInput.precision || !!this.lastDriveInput.brake
     this.nodes.brake.hidden = !this.lastDriveInput.brake
     const gear = Math.abs(sim.speed) < .015 ? 'neutral' : sim.speed < 0 ? 'reverse' : 'forward'
-    const transmission = this.host.querySelector('.transmission')
+    const { transmission, gears, holds, slowButton, overviewButton } = this.nodes
     const motion = gear === 'neutral' ? 'Stopped' : gear === 'reverse' ? 'Reversing' : 'Moving forward'
     if (transmission?.getAttribute('aria-label') !== motion) transmission?.setAttribute('aria-label', motion)
-    this.host.querySelectorAll<HTMLElement>('[data-gear]').forEach(node => {
-      node.classList.toggle('is-active', node.dataset.gear === gear)
-    })
-    this.host.querySelectorAll<HTMLElement>('[data-hold]').forEach(node => {
-      node.classList.toggle('is-held', this.controls.active(node.dataset.hold as Action, this.settings))
-    })
-    this.host.querySelector('[data-action="precision"]')?.setAttribute('aria-pressed', String(this.controls.precisionToggle))
-    const overview = this.host.querySelector<HTMLButtonElement>('#overview-button')
-    if (overview) {
-      overview.disabled = Math.abs(sim.speed) > .03
-      overview.setAttribute('aria-pressed', String(this.overview))
-    }
+    for (const node of gears) node.classList.toggle('is-active', node.dataset.gear === gear)
+    for (const { button, action } of holds) button.classList.toggle('is-held', !!this.lastDriveInput[action])
+    this.setPressed(slowButton, this.controls.precisionToggle)
+    const overviewDisabled = Math.abs(sim.speed) > .03
+    if (overviewButton && overviewButton.disabled !== overviewDisabled) overviewButton.disabled = overviewDisabled
+    this.setPressed(overviewButton, this.overview)
+  }
+
+  private setPressed(node: HTMLButtonElement | null, value: boolean): void {
+    const pressed = String(value)
+    if (node && node.getAttribute('aria-pressed') !== pressed) node.setAttribute('aria-pressed', pressed)
   }
 
   private setText(node: HTMLElement, text: string): void {

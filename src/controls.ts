@@ -36,11 +36,15 @@ export class Controls {
   }
 
   active(action: Action, settings: Settings): boolean {
-    const hasKey = this.keys.has(settings.keys[action])
+    const key = settings.keys[action]
+    if (this.keys.has(key)) return true
     const alternate = alternateKeys[action]
-    const hasAlternate = alternate && settings.keys[action] === defaultKeys[action]
-      && this.lookup(alternate, settings) === action && this.keys.has(alternate)
-    return hasKey || !!hasAlternate || Array.from(this.touches.values()).includes(action)
+    if (alternate && this.keys.has(alternate) && key === defaultKeys[action]
+        && this.lookup(alternate, settings) === action) return true
+    for (const held of this.touches.values()) {
+      if (held === action) return true
+    }
+    return false
   }
 
   getInput(settings: Settings): DrivingInput {
