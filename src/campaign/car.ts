@@ -1,6 +1,6 @@
 import type { Rectangle, Scenario, ScenarioMeta } from '../scenario-types'
 import {
-  assemble, box, cue, entry, gate, halfTurn, neighbor, park, phase, pose, prop, right, site, variantOf, visit,
+  assemble, box, cue, entry, gate, halfTurn, neighbor, park, phase, pose, prop, right, site, turn, variantOf, visit,
   type Choice, type Layout, type Site, type Variant,
 } from './layout'
 
@@ -42,12 +42,12 @@ function perpendicular(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'tight'
   const tight = mode === 'tight'
   const bay = box(0, 5.1, (tight ? 2.78 : 3.45) - i * 0.13, 5.55 - i * 0.12)
   const focus = box(0, -2.1 - i * 0.4, 4.4, 4.5)
-  const pillar = prop('Wide column base', 'bollard', box(-2.12, 2.9 + i * 0.14, 1.25, 1.0 + i * 0.16), art.accent, 3.1)
+  const pillar = prop('Wide column base', 'bollard', box(-2.12 + i * 0.07, 2.9 + i * 0.14, 1.25, 1.0 + i * 0.16), art.accent, 3.1)
   const stop = prop('End of bay', 'curb', box(0, 8.6, 14.8, 0.42), art.accent, 0.19)
   const start = reverse ? pose(5.3 + i, -4.3 - i * 0.4, right) : pose(0.75 + i * 0.53, -6.0 - i, -0.13 - i * 0.08)
   const obstacles = [neighbor(art, 0, 2.84 + (tight ? 0 : 0.42), 5.2 - i * 0.33, i === 2 ? -0.08 : 0),
     tight ? pillar : neighbor(art, 1, -3.24 + i * 0.12, 5.22 + i * 0.35), stop,
-    neighbor(art, 2, i === 1 ? -3 : 6.2, i === 1 ? -8.3 : 5.9, reverse && i === 1 ? right : 0)]
+    neighbor(art, 2, i === 1 ? -3 : 6.2, i === 1 ? -8.3 : tight && i === 2 ? 5.05 : 5.9, reverse && i === 1 ? right : 0)]
   const mouth = box(0, bay.z - bay.length / 2, bay.width, 0.6)
   const aisle = box(0, -0.15, 6.1, 6.1)
   const yaw = reverse ? halfTurn : 0
@@ -84,7 +84,7 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
   // Align the physical bumper, including where the same model is used in a wider apron.
   lead.z = length / 2 + lead.length / 2 + (depart ? 0.18 : 0.3)
   behind.z = -length / 2 - behind.length / 2 - (depart ? 0.16 : 0.32)
-  const exit = box(0.2, 9.4 + i * 0.5, 5.6, 0.27)
+  const exit = box(0.2, 9.4 + i * 0.5, 5.6 - i * 0.18, 0.27)
   const goals = depart ? [gate('Leave nose-first', exit)] : [entry(reverse ? 'Enter rear-first' : 'Enter nose-first', mouth, reverse ? 'reverse' : 'forward'), park('Park parallel to the curb', bay)]
   const reverseRoom = box(4.7, -0.8, 3.6, 3.5)
   const lane = box(0.8, 6.0, 4.8, 16)
@@ -163,7 +163,7 @@ function corner(art: Site, i: Variant): Layout {
     obstacles: [prop('Inside return', i === 1 ? 'curb' : 'wall', box(7.7 + i * 0.3, inside - 7, 14.8, 14), art.accent, i === 1 ? 0.42 : 1.3),
       prop('Outer edge', 'wall', box(2, top + 0.42, 24.8, 0.84, i === 2 ? -0.05 : 0), art.accent, 0.86),
       neighbor(art, 0, -8.8, -4.5 + i, 0), neighbor(art, 1, 15.6, 7.2 - i, right),
-      neighbor(art, 2, 14.8, -5.75, right)],
+      neighbor(art, 2, 10.3, -15.65, right)],
     phases: [phase('Clear the bend', [gate('Cross the marked exit', exit)], [
       cue('Stay on the open side. Keep straight until the rear wheels reach the end of the wall.', box(-6.8, -2.3, 3, 5.5), { preview: 'forward' }),
       cue('When the rear wheels are past the wall’s end, turn into the exit lane.', apex, { near: box(-0.7, 1.6, 11, 13.8), preview: 'forward' }),
@@ -177,30 +177,40 @@ function corner(art: Site, i: Variant): Layout {
 
 function turnAround(art: Site, i: Variant): Layout {
   const breadth = 8.8 - i * 0.38
-  const pocket = box(0.35 + i * 0.5, 3.1 + i * 0.4, breadth - 0.5, 6.75)
-  const exit = box(0, -7.7, 6.5, 0.26, halfTurn)
+  const pocket = box(0.3, -0.45 - i * 0.1, 9.4 - i * 0.525, 14.1 - i * 0.35)
+  const exitHeading = { yaw: halfTurn, tolerance: 0.75 - i * 0.13 }
+  const backWallZ = 7.65 - i * 0.2
+  const curbStart = -7.3
+  const curbEnd = backWallZ - 0.42
+  const exit = box(0, -7.7, 6.5 - i * 0.15, 0.26, halfTurn)
   return {
     spawn: pose(-0.8 + i * 0.45, -10.2 - i * 0.2, 0.04 * i), bounds: box(0, -1.25, 16, 26.8),
-    obstacles: [prop('Back wall', 'wall', box(0, 7.65 - i * 0.2, 11.7, 0.68), art.accent, 0.95),
-      prop('Long boundary', 'curb', box(-breadth / 2 - 0.35, 0.7, 0.62, 16), art.accent, 0.28),
+    obstacles: [prop('Back wall', 'wall', box(0, backWallZ, 11.7, 0.68), art.accent, 0.95),
+      prop('Long boundary', 'curb', box(-breadth / 2 - 0.35, (curbStart + curbEnd) / 2, 0.62, curbEnd - curbStart), art.accent, 0.28),
       prop('Corner post', 'bollard', box(breadth / 2 + 0.25, 2.6 - i * 0.45, 0.7, 0.7), art.accent, 0.99),
       neighbor(art, 0, breadth / 2 + 1.15, -0.9 - i * 0.7, 0), neighbor(art, 1, -6.05, -6.6, 0),
       neighbor(art, 2, 5.5, 5.35, right)],
-    phases: [phase('Turn around and drive out', [visit('Bring the whole car into the turning area', pocket), gate('Drive out nose-first', exit)], [
+    phases: [phase('Turn around and drive out', [
+      visit('Bring the whole car into the turning area', pocket),
+      turn('Face the exit inside the turning area', pocket, exitHeading.yaw, exitHeading.tolerance),
+      gate('Drive out nose-first', exit),
+    ], [
       cue('Bring the whole car into the marked area. Leave space at the end wall.', pocket, { step: 0, preview: 'forward' }),
-      cue('Use the open side to back at an angle. Stop with room for the nose to turn toward the exit.', box(-0.5, 3.7, 7.2, 5), { step: 1, preview: 'reverse' }),
-      cue('The nose faces out. Straighten and drive the whole car across the exit line.', exit, { step: 1, heading: { yaw: halfTurn, tolerance: 0.42 }, preview: 'forward' }),
+      cue('Stay inside the outline. Back at an angle on the open side to make room for the nose to turn toward the exit.', box(-0.5, 3.7, 7.2, 5), { step: 1, preview: 'reverse' }),
+      cue('Straighten and drive the whole car across the exit line.', exit, { step: 2, preview: 'forward' }),
     ], [
       cue('The paved recess gives the rear more room. Get the whole car into the marked area first.', pocket, { step: 0, preview: 'forward' }),
-      cue('Look for space beside the rear corner before reversing. A short move can make room for the front to turn.', pocket, { step: 1, preview: 'reverse', followUp: 'Point the nose back toward the entrance before you cross the exit line.' }),
+      cue('Look for space beside the rear corner inside the outline. A short reverse can make room for the front to turn.', pocket, { step: 1, preview: 'reverse', followUp: 'Point the nose toward the exit to release the boundary.' }),
+      cue('Line up with the exit stripe and keep going until the rear bumper clears it.', exit, { step: 2, preview: 'forward' }),
     ])], view: { size: 18.8 + i * 0.5 },
   }
 }
 
 function returnTrip(art: Site, i: Variant): Layout {
   const base = i === 2 ? parallel(art, 0, 'reverse') : perpendicular(art, i, i === 0 ? 'reverse' : 'nose')
-  const exit = i === 2 ? box(-5.9, -9.15, 7.8, 0.22, halfTurn) : box(9.15 + i * 0.28, -3.5 - i, i === 1 ? 8.8 : 7.1, 0.25, right)
-  const blocker = i === 2 ? neighbor(art, 2, 1.7, 8.2, right, 'New service van') : neighbor(art, 2, -0.9, -8.4 - i * 0.35, right, 'New delivery van')
+  const exitWidth = 9.1 - i * 0.65
+  const exit = i === 2 ? box(-5.9, -9.15, exitWidth, 0.22, halfTurn) : box(9.15 + i * 0.28, -3.5 - i, exitWidth, 0.25, right)
+  const blocker = i === 2 ? neighbor(art, 2, 1.52, 8.2, right, 'New service van') : neighbor(art, 2, -0.9, -8.4 - i * 0.35, right, 'New delivery van')
   const pocket = i === 2 ? box(1.3, -5.6, 5.5, 5.4) : box(3.9, -4.1, 6.45, 5.6)
   const arrival = base.phases[0]
   const departure = phase('Leave through the side exit', [gate('Clear the new exit', exit)], [

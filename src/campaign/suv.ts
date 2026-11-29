@@ -1,6 +1,6 @@
 import type { Goal, Obstacle, Scenario, ScenarioMeta } from '../scenario-types'
 import {
-  assemble, box, cue, gate, halfTurn, left, neighbor, park, phase, pose, prop, right, site, variantOf, visit,
+  assemble, box, cue, gate, halfTurn, left, neighbor, park, phase, pose, prop, right, site, turn, variantOf, visit,
   type Choice, type Layout, type Site, type Variant,
 } from './layout'
 
@@ -52,7 +52,7 @@ function narrowGate(art: Site, i: Variant): Layout {
   const atPosts = box(0, -0.3, 6.2, 7.1)
   return {
     spawn: pose(approachX, -9.2 - 0.45 * i, -approachX * 0.13), bounds: box(0, 1.1, 22, 29),
-    obstacles: [...gateWalls('Gate sides', 0, -0.4, opening.width, 11, art, i === 1 ? 'barrier' : 'wall'),
+    obstacles: [...gateWalls('Gate sides', 0, -0.4, opening.width + 1.52, 11, art, i === 1 ? 'barrier' : 'wall'),
       prop('Left post', 'bollard', box(-opening.width / 2 - 0.36, -0.4, 0.72, 0.8), art.accent, 1.9),
       prop('Right post', 'bollard', box(opening.width / 2 + 0.36, -0.4, 0.72, 0.8), art.accent, 1.9),
       neighbor(art, 0, -4.4 - i * 0.4, -4.2 + i * 0.55), neighbor(art, 1, 4.55 - i * 0.35, -4.9 - i * 0.5),
@@ -71,10 +71,10 @@ function narrowGate(art: Site, i: Variant): Layout {
 
 function perpendicular(art: Site, i: Variant, depart: boolean): Layout {
   const bay = box(0, 5.4 + i * 0.15, 3.62 - i * 0.18, 6.28 - i * 0.14)
-  const upright = prop('Pillar base', 'bollard', box(-2.42, 3.9 - i * 0.3, 1.22, 1.23), art.accent, 2.9)
-  const pocket = box(0.2, -3.45 - i * 0.25, 6.45, 7.4)
-  const exit = box(11.7 + i * 0.2, -3.1 - i * 0.38, 7.25, 0.22, right)
-  const acrossAisle = neighbor(art, 2, depart ? -2.6 + i * 1.4 : -6.8, depart ? -8.9 - i * 0.37 : -8.85 - i, right)
+  const upright = prop('Pillar base', 'bollard', box(-2.42 + i * 0.08, 3.9 - i * 0.3, 1.22 + i * 0.08, 1.23), art.accent, 2.9)
+  const pocket = box(0.2, -3.45 - i * 0.25, 6.65 - i * 0.2, 7.5 - i * 0.12)
+  const exit = box(11.7 + i * 0.2, -3.1 - i * 0.38, 7.45 - i * 0.25, 0.22, right)
+  const acrossAisle = neighbor(art, 2, depart ? -2.6 + i * 1.4 : i === 1 ? -10 : -6.8, depart ? -8.9 - i * 0.37 : -8.85 - i, right)
   const obstacles = [neighbor(art, 0, 3.45 - i * 0.19, 5.35 - i * 0.27),
     depart ? upright : i === 1 ? prop('Telescope crate', 'crate', box(-3.22, 5.8, 2, 4), art.accent, 1.45) : neighbor(art, 1, -3.55, 5.8),
     prop('Wheel stop', 'curb', box(0, 9.08 + i * 0.07, 15, 0.39), art.accent, 0.18),
@@ -136,14 +136,14 @@ function offsetGates(art: Site, i: Variant, parkBeyond = false): Layout {
 
 function roofFork(art: Site, i: Variant): Layout {
   const low = box(-4.55 - i * 0.35, 0.6 + i * 0.5, 7.55, 4.15 + i * 0.5)
-  const high = box(6.6 + i * 0.45, 1.15, 6.2 - i * 0.15, 0.28)
+  const high = box(6.64 + i * 0.055, 1.15, 6.06 - i * 0.2, 0.28)
   const destination = box(2.6 + i * 0.65, 12.6 - i * 0.3, 4.15, 6.9)
   const roof: Obstacle = { ...prop('Low clearance', 'roof', low, art.accent, 0.26), base: 1.55 + i * 0.11, model: `${(1.55 + i * 0.11).toFixed(2)} m` }
   return {
     spawn: pose(-0.9 + i * 0.3, -12.7 + i * 0.22, 0.04 * i), bounds: box(0.3, 0.3, 27.2, 37.2),
     obstacles: [roof, prop('Split island', i === 1 ? 'island' : 'planter', box(0.1, 0.1, 2.1 + i * 0.35, 7.2), art.accent, 0.66),
       prop('Low-route shoulder', 'wall', box(-10.15, 0.2, 3.65, 0.63), art.accent, 1.1),
-      prop('Bypass shoulder', 'planter', box(10.8 + i * 0.28, 0.8 - i * 0.35, 2.1, 6.2), art.accent, 0.87),
+      prop('Bypass shoulder', 'planter', box(10.8 - i * 0.045, 0.8 - i * 0.35, 2.1, 6.2), art.accent, 0.87),
       neighbor(art, 0, -8.1, -5.8 - i * 0.2), neighbor(art, 1, 10.6, 8.2 - i * 0.32), neighbor(art, 2, -6.1, 12.3, right)],
     phases: [phase('Take the lane with roof clearance', [gate('Clear the gate in the open lane', high), park('Park beyond the fork', destination)], [
       cue(`Your SUV is 1.92 m tall. The sign says ${roof.model}. Use the open lane beside the island.`, roof, { step: 0, preview: 'off' }),
@@ -158,15 +158,18 @@ function roofFork(art: Site, i: Variant): Layout {
 
 function hairpin(art: Site, i: Variant): Layout {
   const radius = 6.3 + i * 0.36
-  const top = 12.35 + i * 0.35
+  const top = 13.45 - i * 0.34
+  const terrace = box(0, -5.1, 5.4 + i * 0.48, 16.4 + i * 0.4)
+  const apexStart = terrace.z + terrace.length / 2 + 0.055
+  const apexEnd = 3.775 + i * 0.25
   const crest = box(0, top - 4.0, radius * 2 + 1.4, 7.4)
-  const exit = box(radius, -7.0 - i * 0.4, 5.8, 0.2, halfTurn)
+  const exit = box(radius, -7.0 - i * 0.4, 6.08 - i * 0.2, 0.2, halfTurn)
   const across = box(-1.1, top - 5.0, 7.7, 5.3)
   return {
     spawn: pose(-radius - 0.35 + i * 0.15, -11.1 - i * 0.26), bounds: box(0, -0.4, 29, 37),
-    obstacles: [prop('Inner terrace', i === 2 ? 'building' : 'island', box(0, -5.1, 5.4 + i * 0.48, 16.4 + i * 0.4), art.accent, 1.05),
+    obstacles: [prop('Inner terrace', i === 2 ? 'building' : 'island', terrace, art.accent, 1.05),
       prop('Outer retaining wall', 'wall', box(0, top + 0.5, 25.8, 1), art.accent, 1.2),
-      prop('Inner apex', 'curb', box(0.2 * i, 3.15 + i * 0.25, 3.7 + i * 0.15, 1.25), art.accent, 0.32),
+      prop('Inner apex', 'curb', box(0.2 * i, (apexStart + apexEnd) / 2, 3.7 + i * 0.15, apexEnd - apexStart), art.accent, 0.32),
       neighbor(art, 0, -10.1 + i * 0.18, -5.3 + i * 1.15), neighbor(art, 1, 11.5 - i * 0.3, -3.0 - i * 0.7),
       neighbor(art, 2, -12.4, 7.1, right)],
     phases: [phase('Follow the hairpin', [visit('Round the end of the terrace', crest), gate('Clear the exit in the return lane', exit)], [
@@ -183,28 +186,41 @@ function hairpin(art: Site, i: Variant): Layout {
 }
 
 function turnaround(art: Site, i: Variant, reverseApproach: boolean): Layout {
-  const pocket = reverseApproach ? box(1.4, -1.7 - i * 0.5, 12.25 - i * 0.38, 8.4) : box(0.3 + i * 0.44, 3.65, 10.15 - i * 0.35, 7.5)
-  const exit = box(0, reverseApproach ? -13.2 : -8.5, 6.8, 0.24, halfTurn)
+  const pocket = reverseApproach
+    ? box([-1.45, -2.65, -0.72][i], [-3.8, -3.9, -3.25][i], 13 - i * 0.65, 17.4 - i * 0.8)
+    : box(0.1, -0.2 - i * 0.3, 12.5 - i * 0.65, 16.2 - i * 0.4)
+  const exitHeading = { yaw: halfTurn, tolerance: 0.74 - i * 0.12 }
+  const exit = box(0, reverseApproach ? -13.2 : -8.5, 6.8 - i * 0.15, 0.24, halfTurn)
+  const eastFence = 3.69 - i * 0.34
+  const westFence = [-4, -3.95, -4.05][i]
+  const curbStart = -7.75
+  const wallZ = 8.85 - i * 0.28
+  const curbEnd = wallZ - 0.42
   const obstacles = reverseApproach
-    ? [prop('Locked closure', 'gate', box(0, 14.1 - i * 0.24, 10.5, 0.7), art.accent, 1.2),
-      prop('East fence', 'wall', box(3.55 + i * 0.18, 8.2, 0.65, 11.6), art.accent, 0.9),
-      prop('West fence', 'wall', box(-3.75 - i * 0.17, 5.9, 0.65, 15.8), art.accent, 0.78),
+    ? [prop('Locked closure', 'gate', box((eastFence + westFence) / 2, 14.1 - i * 0.24, eastFence - westFence - 0.77, 0.7), art.accent, 1.2),
+      prop('East fence', 'wall', box(eastFence, 8.2, 0.65, 11.6), art.accent, 0.9),
+      prop('West fence', 'wall', box(westFence, 5.9, 0.65, 15.8), art.accent, 0.78),
       neighbor(art, 0, i === 2 ? 5.7 : 6.65, i === 2 ? 5.2 : 9.2), neighbor(art, 1, -7.65, -2.9 - i * 0.2, right),
       neighbor(art, 2, 5.75 - i * 0.3, -8.4 - i * 0.1)]
-    : [prop('End wall', 'wall', box(0, 8.85, 15.3, 0.67), art.accent, 0.93),
-      prop('Long wall', 'curb', box(-5.85 + i * 0.28, 1.15, 0.69, 17.8), art.accent, 0.37),
-      neighbor(art, 0, 5.8 + i * 0.25, 1.1 - i * 0.55), neighbor(art, 1, -7.5, 5.25 + i * 0.1, right),
+    : [prop('End wall', 'wall', box(0, wallZ, 15.3, 0.67), art.accent, 0.93),
+      prop('Long wall', 'curb', box(-5.85 + i * 0.28, (curbStart + curbEnd) / 2, 0.69, curbEnd - curbStart), art.accent, 0.37),
+      neighbor(art, 0, 5.8 + i * 0.25, 1.1 - i * 0.55), neighbor(art, 1, -9.15, 5.25 + i * 0.1, right),
       neighbor(art, 2, 6.35, -6.7, 0)]
   return {
     spawn: reverseApproach ? pose(0.55 - i * 0.2, 9.35 - i * 0.15, -0.04 * i) : pose(-0.65 + i * 0.4, -11.6),
     bounds: box(0, reverseApproach ? -2.2 : -2.6, 25, reverseApproach ? 39 : 34), obstacles,
-    phases: [phase(reverseApproach ? 'Back to the turning pocket' : 'Turn around and drive out', [visit('Bring the whole SUV into the turning area', pocket), gate('Drive out nose-first', exit)], [
+    phases: [phase(reverseApproach ? 'Back to the turning pocket' : 'Turn around and drive out', [
+      visit('Bring the whole SUV into the turning area', pocket),
+      turn('Face the exit inside the turning area', pocket, exitHeading.yaw, exitHeading.tolerance),
+      gate('Drive out nose-first', exit),
+    ], [
       cue(reverseApproach ? 'Back between the fences. Wait for the whole SUV to reach the open area before turning.' : 'Drive fully into the marked area. Leave room for the nose to swing before the end wall.', pocket, { step: 0, preview: reverseApproach ? 'reverse' : 'forward' }),
-      cue('Back a little toward the open side. Stop when there’s room to turn the nose toward the gate.', pocket, { step: 1, preview: 'reverse' }),
-      cue('The nose is pointing out. Straighten and drive the whole SUV across the line.', exit, { step: 1, heading: { yaw: halfTurn, tolerance: 0.38 }, preview: 'forward' }),
+      cue('Stay inside the outline. Back a little toward the open side to make room for the nose to turn toward the exit.', pocket, { step: 1, preview: 'reverse' }),
+      cue('Straighten and drive the whole SUV across the line.', exit, { step: 2, preview: 'forward' }),
     ], [
       cue(reverseApproach ? 'The open area behind the fences is wide enough to turn. Keep the rear corners clear until you reach it.' : 'The open side of the marked area gives the rear more room than the parked row.', pocket, { step: 0, preview: reverseApproach ? 'reverse' : 'forward' }),
-      cue('Look behind the rear corner before backing. Move only as far as you need for the next turn.', pocket, { step: 1, preview: 'reverse', followUp: 'When the nose faces the gate, straighten and drive out.' }),
+      cue('Look behind the rear corner before backing. Use the open space inside the outline.', pocket, { step: 1, preview: 'reverse', followUp: 'Point the nose toward the exit to release the boundary.' }),
+      cue('Follow the exit arrow until the rear bumper clears the line.', exit, { step: 2, preview: 'forward' }),
     ])], view: { size: 23.5 + i, center: { x: 0, z: 0 } },
   }
 }
@@ -215,7 +231,7 @@ function access(art: Site, i: Variant): Layout {
   const center = box(bay.x - 0.55, bay.z, 3.3 - i * 0.08, bay.length)
   const lead = neighbor(art, 0, bay.x + 0.14, bay.length / 2 + 3.15 + i * 0.2)
   const behind = neighbor(art, 1, bay.x - 0.1, -bay.length / 2 - 3.55 - i * 0.1)
-  const landing = box(6.9 + i * 0.18, -bay.length * 0.41, 0.9, 2.2)
+  const landing = box(7.95 + i * 0.18, -bay.length * 0.41, 0.9, 2.2)
   return {
     spawn: i === 1 ? pose(1.18, 6.2) : pose(1.47 + i * 0.22, -11.4 - i * 0.15), bounds: box(0, 0, 21.6, 37.4),
     obstacles: [lead, behind, prop('Service curb', 'curb', box(7.02 + i * 0.18, 1.0, 0.58, 32), art.accent, 0.25),
@@ -234,7 +250,8 @@ function access(art: Site, i: Variant): Layout {
 
 function returnTrip(art: Site, i: Variant): Layout {
   const base = i === 0 ? perpendicular(art, 0, false) : i === 1 ? roofFork(art, 1) : offsetGates(art, 2, true)
-  const exit = i === 0 ? box(11.8, -3.9, 6.7, 0.25, right) : i === 1 ? box(10.75, 8.7, 8.55, 0.25, right) : box(-8.2, 15.85, 8.4, 0.25, left)
+  const exitWidth = 9.2 - i * 0.4
+  const exit = i === 0 ? box(11.8, -3.9, exitWidth, 0.25, right) : i === 1 ? box(10.75, 8.7, exitWidth, 0.25, right) : box(-8.2, 15.85, exitWidth, 0.25, left)
   const newVehicle = i === 0 ? neighbor(art, 2, -1.8, -5.8, right, 'Arriving shuttle')
     : i === 1 ? neighbor(art, 2, 1.8, 6.5, right, 'Fish van') : neighbor(art, 2, 4.4, 10.45, 0, 'Event shuttle')
   const room = i === 0 ? box(4.15, -2.5, 6.7, 8.5) : i === 1 ? box(8.7, 13.1, 7.8, 7.6) : box(-1.45, 17, 9.9, 7.8)

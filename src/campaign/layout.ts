@@ -1,6 +1,6 @@
 import type {
   Cue, EntryGoal, GateGoal, Goal, Obstacle, ParkGoal, Point, Pose, PropStyle,
-  Rectangle, Scenario, ScenarioMeta, ScenarioPhase, VehicleSpec,
+  Rectangle, Scenario, ScenarioMeta, ScenarioPhase, TurnGoal, VehicleSpec,
 } from '../scenario-types'
 
 export type Variant = 0 | 1 | 2
@@ -100,6 +100,10 @@ export function visit(label: string, zone: Rectangle): GateGoal {
   return { kind: 'gate', label, zone, method: 'visit' }
 }
 
+export function turn(label: string, zone: Rectangle, yaw: number, tolerance: number, trailerTolerance?: number): TurnGoal {
+  return { kind: 'turn', label, zone, yaw, tolerance, trailerTolerance }
+}
+
 export function entry(label: string, zone: Rectangle, facing: EntryGoal['facing']): EntryGoal {
   return { kind: 'entry', label, zone, facing }
 }
@@ -154,6 +158,7 @@ export function assemble(meta: ScenarioMeta, art: Site, layout: Layout): Scenari
   })
   const goal = (objective: Goal): Goal => {
     const zone = rectangle(objective.zone)
+    if (objective.kind === 'turn') return { ...objective, zone, yaw: yaw(objective.yaw) }
     if (objective.kind !== 'park') return { ...objective, zone }
     return {
       ...objective, zone,

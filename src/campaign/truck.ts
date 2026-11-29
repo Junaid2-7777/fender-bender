@@ -1,6 +1,6 @@
 import type { Goal, Obstacle, Rectangle, Scenario, ScenarioMeta } from '../scenario-types'
 import {
-  assemble, box, cue, gate, halfTurn, neighbor, park, phase, pose, prop, right, site, variantOf, visit,
+  assemble, box, cue, gate, halfTurn, neighbor, park, phase, pose, prop, right, site, turn, variantOf, visit,
   type Choice, type Layout, type Site, type Variant,
 } from './layout'
 
@@ -199,38 +199,45 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
 }
 
 function turnaround(art: Site, i: Variant): Layout {
-  const pocket = box(2.45 + i * 0.8, 12.7 + i * 0.2, 24.8 - i * 0.2, 22.8)
+  const yardLeft = -11.8 + i * 0.35
+  const pocketLeft = yardLeft + 0.5
+  const pocketRight = 16.4 - i * 0.3
+  const pocket = box((pocketLeft + pocketRight) / 2, 9.55, pocketRight - pocketLeft, 32.1 - i * 0.9)
   const recess = box(9.2, 11.7, 10.2, 11.2)
-  const exit = box(-2.4, -9.1, 13.0, 0.28, halfTurn)
+  const exit = box(-2.4, -9.1, 13.6 - i * 0.3, 0.28, halfTurn)
   const exitLane = box(exit.x, exit.z - 1, exit.width + 3, 23, halfTurn)
   const exitHeading = { yaw: halfTurn, tolerance: 0.85 }
   const recovery = [
     cue('Straighten the wheels and pull forward a little to open the hitch angle before you turn again.', recess, {
-      step: 1, recovery: 'articulation', preview: 'forward',
+      recovery: 'articulation', preview: 'forward',
     }),
     cue('Back the whole rig to the yard side of the stripe. Center the cab between the end marks, then drive out until the trailer clears.', exit, {
-      step: 1, recovery: 'missed-gate', preview: 'reverse',
+      step: 2, recovery: 'missed-gate', preview: 'reverse',
     }),
   ]
   return {
     spawn: pose(-3.75 + i * 0.33, -6.2 - i * 0.25), bounds: box(1.0, 3.9, 39.6, 60.7),
     obstacles: [prop('End retaining wall', 'wall', box(0.7, 27.4 - i * 0.5, 36.8, 0.95), art.accent, 1.3),
-      prop('Left approach barrier', 'wall', box(-11.8 + i * 0.35, 1.9, 0.85, 34.8), art.accent, 1.06),
+      prop('Left approach barrier', 'wall', box(yardLeft, 1.9, 0.85, 34.8), art.accent, 1.06),
       prop('Recess entry block', 'wall', box(11.95 - i * 0.25, -3.8 + i * 0.33, 7.6, 17.7), art.accent, 0.98),
       neighbor(art, 0, 12.5 + i * 0.5, 20.7 - i * 0.2, 0), neighbor(art, 1, -8.85, 23.7 - i * 0.25, right),
-      neighbor(art, 2, -13.5, -13.6, right)],
-    phases: [phase('Turn around and bring the rig out', [visit('Bring the whole rig into the turning area', pocket), gate('Drive out cab-first', exit)], [
+      neighbor(art, 2, -15.65, -13.6, right)],
+    phases: [phase('Turn around and bring the rig out', [
+      visit('Bring the whole rig into the turning area', pocket),
+      turn('Face the cab and trailer toward the exit', pocket, halfTurn, 0.76 - i * 0.075, 0.87 - i * 0.085),
+      gate('Drive out cab-first', exit),
+    ], [
       cue('Bring the whole trailer into the painted area. Leave room for the cab to turn before the far wall.', pocket, { step: 0, preview: 'forward' }),
-      cue('Make a wide forward loop around the open side. If the turn gets tight, back into the recess beyond the short block and pull forward again.', recess, { step: 1, preview: 'forward' }),
-      cue('Aim the cab between the ends of the stripe beside the long wall. Keep going until the trailer tail clears it.', exit, { step: 1, near: exitLane, heading: exitHeading, preview: 'forward' }),
+      cue('Make a wide forward loop inside the marked yard. If the turn gets tight, back into the recess beyond the short block and pull forward again.', recess, { step: 1, preview: 'forward' }),
+      cue('Aim the cab between the ends of the stripe beside the long wall. Keep going until the trailer tail clears it.', exit, { step: 2, near: exitLane, heading: exitHeading, preview: 'forward' }),
       ...recovery,
     ], [
       cue('The trailer must be all the way into the marked area first. Leave a gap between the cab and the far wall.', pocket, { step: 0, preview: 'forward' }),
-      cue('Use the open side beyond the short block for a wide forward loop.', recess, {
+      cue('Use the open side beyond the short block for a wide forward loop inside the marked yard.', recess, {
         step: 1, preview: 'forward', followUp: 'If the turn gets tight, back into the recess to make room and pull forward again.',
       }),
       cue('Aim between the end marks and keep going until the trailer tail clears the stripe.', exit, {
-        step: 1, near: exitLane, heading: exitHeading, preview: 'forward',
+        step: 2, near: exitLane, heading: exitHeading, preview: 'forward',
       }),
       ...recovery,
     ])], view: { center: { x: 0, z: 5.0 }, size: 44 },
