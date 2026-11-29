@@ -304,6 +304,9 @@ export class GameWorld {
     this.renderer.toneMapping = NeutralToneMapping
     this.renderer.toneMappingExposure = 1.03
     this.renderer.shadowMap.type = PCFShadowMap
+    // Camera and HUD changes can reuse the last shadow map until a caster or the light moves.
+    this.renderer.shadowMap.autoUpdate = false
+    this.scene.matrixAutoUpdate = false
     this.canvas = this.renderer.domElement
     this.canvas.className = 'world-canvas'
     this.canvas.setAttribute('aria-hidden', 'true')
@@ -312,6 +315,7 @@ export class GameWorld {
     this.canvas.style.height = '100%'
     this.canvas.style.touchAction = 'none'
     this.canvas.addEventListener('webglcontextlost', this.releaseLostGraphics)
+    this.canvas.addEventListener('webglcontextrestored', this.invalidateShadows)
     container.append(this.canvas)
     this.scene.background = new Color('#26383b')
     this.scene.add(this.fill, this.sun, this.sun.target)
@@ -322,6 +326,10 @@ export class GameWorld {
 
   get contextLost(): boolean {
     return this.renderer.getContext().isContextLost()
+  }
+
+  private invalidateShadows = (): void => {
+    this.renderer.shadowMap.needsUpdate = true
   }
 
   private releaseLostGraphics = (): void => {
@@ -383,7 +391,9 @@ export class GameWorld {
       this.sun.shadow.map?.dispose()
       this.sun.shadow.map = null
       this.sun.shadow.mapSize.set(resolution, resolution)
+      this.invalidateShadows()
     }
+    if (needsShadow && !this.renderer.shadowMap.enabled) this.invalidateShadows()
     this.sun.castShadow = needsShadow
     this.renderer.shadowMap.enabled = needsShadow
     this.contactShadow.opacity = needsShadow ? 0.38 : 0.79
@@ -462,7 +472,7 @@ export class GameWorld {
         continue
       }
       const weight = index === 0 ? 3000 : 240
-      if (goal.kind === 'gate' && goal.method === 'visit') {
+      if (goal.kind === 'turn' || (goal.kind === 'gate' && goal.method === 'visit')) {
         regions.push(ground(goal.zone, weight))
         continue
       }
@@ -564,6 +574,7 @@ export class GameWorld {
     // A restart or a large replay seek changes pose without simulating the intervening motion.
     const jumped = snapshot.discontinuous || dx * dx + dz * dz > 1.4 ** 2
     for (const { axle, pivot, radius } of scope.frontWheels) {
+      if (pivot.rotation.y !== steering || (jumped && axle.rotation.x !== 0)) this.invalidateShadows()
       pivot.rotation.y = steering
       axle.rotation.x = jumped ? 0 : (axle.rotation.x + distance / radius) % (2 * Math.PI)
     }
@@ -621,6 +632,7 @@ export class GameWorld {
     this.sun.shadow.normalBias = 0.043
     this.sun.shadow.radius = 2.6
     this.sun.shadow.intensity = 0.84
+    this.invalidateShadows()
   }
 
   async load(scenario: Scenario, options: WorldLoadOptions = {}): Promise<void> {
@@ -628,6 +640,7 @@ export class GameWorld {
     this.clear()
     const controller = new AbortController()
     const root = new Group()
+    root.matrixAutoUpdate = false
     const scope: SceneScope = {
       controller, root, art: new SceneArt(scenario, root), marks: new Marks(), scenario,
       raw: new Map(), objects: new Map(), decals: new Map(), frontWheels: [], wheelPose: { ...scenario.spawn },
@@ -661,11 +674,11 @@ export class GameWorld {
         report(0.1 + 0.67 * ++loaded / needed.size)
       }))
       controller.signal.throwIfAborted()
-      scope.art.buildStage()
       for (const obstacle of objects) {
         const prop = this.prop(scope, obstacle)
         scope.objects.set(obstacle, prop)
       }
+      scope.art.buildStage(scope.objects.values())
       for (const obstacle of scenario.scenery ?? []) {
         scope.art.decorations.add(scope.objects.get(obstacle)!)
         scope.objects.delete(obstacle)
@@ -683,15 +696,25 @@ export class GameWorld {
       if (treeFile) {
         for (const tree of decorations) {
           const raw = scope.raw.get(treeFile)!
-          const object = this.model(scope, treeFile, {
+          const dimensions = {
             width: raw.size.x * tree.width, length: raw.size.z * tree.length, height: raw.size.y * tree.width,
-          })
-          object.position.set(tree.x, -0.014, tree.z)
+          }
+          const position = scope.art.placeTree(tree, dimensions.width, dimensions.length)
+          if (!position) continue
+          const object = this.model(scope, treeFile, dimensions)
+          object.position.set(position.x, -0.014, position.z)
           object.rotation.y = tree.yaw ?? 0
           scope.art.decorations.add(object)
         }
       }
       scope.art.batch(scope.art.decorations)
+      // Phase changes swap visibility by attaching props. Their local transforms stay fixed.
+      for (const staticGroup of [field, scope.art.surfaces, scope.art.decorations, scope.art.lowShadows, ...scope.objects.values()]) {
+        staticGroup.traverse((object) => {
+          object.updateMatrix()
+          object.matrixAutoUpdate = false
+        })
+      }
       scope.body = this.model(scope, bodyFile, scenario.vehicle, scenario.vehicle.color)
       this.bindFrontWheels(scope, scope.body)
       this.bindBrakeLamps(scope, scope.body)
@@ -724,6 +747,7 @@ export class GameWorld {
   private setPhase(scope: SceneScope, phase: number): void {
     if (scope.phase === phase) return
     scope.phase = phase
+    this.invalidateShadows()
     const active = new Set(scope.scenario.obstacles)
     for (const stage of scope.scenario.phases.slice(0, phase + 1)) {
       if (stage.remove?.length) {
@@ -759,11 +783,17 @@ export class GameWorld {
       }
     }
     this.setPhase(scope, phase)
+    if (scope.body.position.x !== pose.x || scope.body.position.z !== pose.z || scope.body.rotation.y !== pose.yaw) {
+      this.invalidateShadows()
+    }
     scope.body.position.set(pose.x, 0, pose.z)
     scope.body.rotation.y = pose.yaw
     this.animateVehicle(scope, snapshot)
     if (scope.trailer) {
       const trailer = vehicleFootprints(scope.scenario.vehicle, pose)[1]
+      if (scope.trailer.position.x !== trailer.x || scope.trailer.position.z !== trailer.z || scope.trailer.rotation.y !== trailer.yaw) {
+        this.invalidateShadows()
+      }
       scope.trailer.position.set(trailer.x, 0, trailer.z)
       scope.trailer.rotation.y = trailer.yaw
     }
@@ -816,6 +846,7 @@ export class GameWorld {
   dispose(): void {
     if (this.closed) return
     this.canvas.removeEventListener('webglcontextlost', this.releaseLostGraphics)
+    this.canvas.removeEventListener('webglcontextrestored', this.invalidateShadows)
     this.clear()
     this.closed = true
     this.resizeObserver.disconnect()

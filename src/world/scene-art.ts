@@ -1,10 +1,10 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group,
-  IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape,
+  Box3, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group,
+  IcosahedronGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape,
   SphereGeometry, SRGBColorSpace, type Material, type Object3D,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { Obstacle, Rectangle, Scenario, Theme } from '../scenario-types'
+import type { Obstacle, Point, Rectangle, Scenario, Theme } from '../scenario-types'
 
 export interface Palette {
   surround: string
@@ -138,6 +138,15 @@ function stageLocal(zone: Rectangle, bounds: Rectangle): Rectangle {
     yaw: (zone.yaw ?? 0) - yaw,
   }
 }
+
+interface Footprint {
+  left: number
+  right: number
+  start: number
+  end: number
+}
+
+const dressingClearance = 0.08
 
 function keepPaintClear(context: CanvasRenderingContext2D, scenario: Scenario, margin: number): void {
   const { bounds } = scenario
@@ -301,6 +310,7 @@ export class SceneArt {
   private readonly materials = new Map<string, Material>()
   private readonly owned = new Set<CanvasTexture>()
   private readonly random: () => number
+  private readonly occupied: Footprint[] = []
   private readonly landmark?: Obstacle
   private readonly winter: boolean
 
@@ -419,8 +429,66 @@ export class SceneArt {
     this.lowShadows.add(point)
   }
 
-  buildStage(): void {
+  private reserveObstacles(objects: Iterable<Object3D>): void {
+    const { x, z, yaw = 0 } = this.scenario.bounds
+    const inverse = new Matrix4().makeRotationY(-yaw).multiply(new Matrix4().makeTranslation(-x, 0, -z))
+    const transform = new Matrix4()
+    const range = new Box3()
+    const meshBounds = new Box3()
+    for (const object of objects) {
+      object.updateWorldMatrix(true, true)
+      range.makeEmpty()
+      object.traverse((node) => {
+        if (!(node instanceof Mesh)) return
+        const transparent = Array.isArray(node.material) ? node.material.every((material) => material.transparent) : node.material.transparent
+        if (transparent) return
+        if (!node.geometry.boundingBox) node.geometry.computeBoundingBox()
+        meshBounds.copy(node.geometry.boundingBox!).applyMatrix4(transform.multiplyMatrices(inverse, node.matrixWorld))
+        if (meshBounds.max.y > 0.06) range.union(meshBounds)
+      })
+      if (!range.isEmpty()) this.occupied.push({ left: range.min.x, right: range.max.x, start: range.min.z, end: range.max.z })
+    }
+  }
+
+  private freeShoulder(x: number, width: number, start: number, end: number): [number, number][] {
+    const left = x - width / 2 - dressingClearance
+    const right = x + width / 2 + dressingClearance
+    let free: [number, number][] = [[start, end]]
+    for (const area of this.occupied) {
+      if (area.right <= left || area.left >= right) continue
+      const before = area.start - dressingClearance
+      const after = area.end + dressingClearance
+      free = free.flatMap(([from, to]): [number, number][] => {
+        if (to <= before || from >= after) return [[from, to]]
+        const remaining: [number, number][] = []
+        if (from < before) remaining.push([from, before])
+        if (to > after) remaining.push([after, to])
+        return remaining
+      })
+    }
+    return free
+  }
+
+  private reserveShoulder(x: number, width: number, start: number, end: number): void {
+    this.occupied.push({ left: x - width / 2, right: x + width / 2, start, end })
+  }
+
+  private placeOnShoulder(x: number, ideal: number, width: number, length: number): number | undefined {
+    const half = length / 2
+    const edge = this.scenario.bounds.length / 2 + 2.85
+    let best: number | undefined
+    for (const [from, to] of this.freeShoulder(x, width, -edge, edge)) {
+      if (to - from < length) continue
+      const z = Math.max(from + half, Math.min(ideal, to - half))
+      if (best === undefined || Math.abs(z - ideal) < Math.abs(best - ideal)) best = z
+    }
+    if (best !== undefined) this.reserveShoulder(x, width, best - half, best + half)
+    return best
+  }
+
+  buildStage(obstacles: Iterable<Object3D>): void {
     const { bounds, theme } = this.scenario
+    this.reserveObstacles(obstacles)
     const { width, length } = bounds
     const stage = inZone(bounds)
     this.surfaces.add(stage)
@@ -463,13 +531,23 @@ export class SceneArt {
     const water = this.surface('#396f78', 0.50)
     const coping = this.surface('#aaa08a')
     this.box(parent, -width / 2 - 4.61, -0.066, 0, 4.2, 0.11, length + 6.03, water, false)
-    this.box(parent, -width / 2 - 2.43, -0.055, 0, 0.28, 0.26, length + 5.84, coping, false)
-    this.box(parent, -width / 2 - 3.09, 0.055, length * 0.27, 1.69, 0.16, Math.min(length * 0.26, 6.90), pier)
+    const pierX = -width / 2 - 3.09
+    const pierLength = Math.min(length * 0.26, 6.90)
+    const pierZ = this.placeOnShoulder(pierX, length * 0.27, 1.69, pierLength)
+    if (pierZ !== undefined) this.box(parent, pierX, 0.055, pierZ, 1.69, 0.16, pierLength, pier)
+    const copingX = -width / 2 - 2.43
+    const edge = length / 2 + 2.92
+    for (const [start, end] of this.freeShoulder(copingX, 0.28, -edge, edge)) {
+      if (end - start >= 0.33) this.box(parent, copingX, -0.055, (start + end) / 2, 0.28, 0.26, end - start, coping, false)
+    }
     const trim = this.surface('#525e58', 0.72)
     for (let z = -length / 2 - 2; z < length / 2 + 2; z += 2.65) {
       const x = -width / 2 - 2.42
-      this.post(parent, x, z, 0.13, 0.48, trim)
-      this.box(parent, x, 0.40, z, 0.23, 0.063, 0.13, trim, false)
+      const bollardZ = this.placeOnShoulder(x, z, 0.23, 0.13)
+      if (bollardZ !== undefined) {
+        this.post(parent, x, bollardZ, 0.13, 0.48, trim)
+        this.box(parent, x, 0.40, bollardZ, 0.23, 0.063, 0.13, trim, false)
+      }
       if (this.random() > 0.26) {
         const wave = this.flat('#a4bdba', 0.28)
         const ripple = this.ground(parent, -width / 2 - 2.78 - this.random() * 3.72, -0.009, z, 0.027, 0.41 + this.random() * 1.44, wave)
@@ -478,7 +556,8 @@ export class SceneArt {
     }
     if (/ferry|dispatch|fleet/i.test(this.scenario.place)) {
       const x = -width / 2 - 5.16
-      const z = length * 0.23
+      const z = this.placeOnShoulder(x + 0.79, length * 0.23, 1.83, 2.88)
+      if (z === undefined) return
       const gantry = this.surface('#a88a5e', 0.76)
       for (const end of [-1, 1]) this.box(parent, x, 1.31, z + end * 1.23, 0.23, 2.61, 0.23, gantry)
       this.box(parent, x, 2.64, z, 0.24, 0.26, 2.88, gantry)
@@ -490,10 +569,18 @@ export class SceneArt {
   private perimeterBarrier(parent: Group, width: number, length: number): void {
     const cement = this.surface(this.palette.trim)
     const rail = this.surface('#c6af77', 0.57)
-    this.box(parent, width / 2 + 2.9, 0.17, 0, 0.33, 0.43, length + 3.5, cement)
-    this.box(parent, width / 2 + 2.9, 0.94, 0, 0.077, 0.077, length + 3.5, rail)
-    for (let z = -length / 2 - 1.5; z < length / 2 + 1.5; z += 2.75) {
-      this.box(parent, width / 2 + 2.9, 0.62, z, 0.09, 0.64, 0.09, rail)
+    const x = width / 2 + 2.9
+    const edge = length / 2 + 1.75
+    for (const [start, end] of this.freeShoulder(x, 0.33, -edge, edge)) {
+      const span = end - start
+      if (span < 0.55) continue
+      this.reserveShoulder(x, 0.33, start, end)
+      this.box(parent, x, 0.17, (start + end) / 2, 0.33, 0.43, span, cement)
+      this.box(parent, x, 0.94, (start + end) / 2, 0.077, 0.077, span, rail)
+      const sections = Math.ceil(span / 2.75)
+      for (let section = 0; section <= sections; section++) {
+        this.box(parent, x, 0.62, start + 0.17 + (span - 0.34) * section / sections, 0.09, 0.64, 0.09, rail)
+      }
     }
   }
 
@@ -513,7 +600,9 @@ export class SceneArt {
       [1, -0.39, 0.11, 0.88, 0.22], [1, 0.08, 0.16, 0.77, 0.24],
     ]
     for (const [side, center, reach, breadth, height] of banks) {
-      this.snowBank(parent, side * (width / 2 + 1.82), 0.008, length * center, breadth, height, length * reach)
+      const x = side * (width / 2 + 1.82)
+      const z = this.placeOnShoulder(x, length * center, breadth * 1.05, length * reach)
+      if (z !== undefined) this.snowBank(parent, x, 0.008, z, breadth, height, length * reach)
     }
   }
 
@@ -524,13 +613,14 @@ export class SceneArt {
     const top = this.surface(/winter|lodge/i.test(this.scenario.place) ? '#ced0be' : '#aaa68c')
     for (const [side, start, bedLength] of [[-1, -0.20, 0.37], [1, -0.25, 0.22], [1, 0.24, 0.13]]) {
       const x = side * (width / 2 + 2.89)
-      const z = length * start
       const bed = length * bedLength
+      const z = this.placeOnShoulder(x, length * start, 1.85, bed)
+      if (z === undefined) continue
       this.box(parent, x, 0.04, z, 1.85, 0.17, bed, stone)
       this.box(parent, x, 0.15, z, 1.78, 0.07, bed - 0.01, top)
       this.box(parent, x, 0.198, z, 1.47, 0.045, bed - 0.23, lawn)
       if (this.winter) this.snowBank(parent, x, 0.217, z + bed * 0.06, 1.41, 0.19, bed * 0.83)
-      for (let section = -bed / 2 + 0.75; section < bed / 2 - 0.42; section += 1.23) {
+      for (let section = -bed / 2 + 0.75; section < bed / 2 - 0.55; section += 1.23) {
         const plant = new Mesh(shrub, this.random() < 0.55 ? lawn : darkerLeaf)
         plant.position.set(x + (this.random() - 0.5) * 0.50, 0.45, z + section)
         plant.scale.set(0.40, 0.32 + this.random() * 0.16, 0.51)
@@ -560,15 +650,23 @@ export class SceneArt {
           drain.name = 'Batchable ground marks'
         }
         if (utility) {
-          for (let strip = -1; strip <= 1; strip++) this.box(parent, x + strip * 0.28, 0.045, z, 0.21, 0.12, 1.12, timber)
-          this.box(parent, x, 0.29, z, 0.75, 0.44, 0.99, trim)
-          this.box(parent, x, 0.52, z, 0.77, 0.04, 1.02, ivory)
+          const pallet = this.placeOnShoulder(x, z, 0.77, 1.12)
+          if (pallet === undefined) continue
+          for (let strip = -1; strip <= 1; strip++) this.box(parent, x + strip * 0.28, 0.045, pallet, 0.21, 0.12, 1.12, timber)
+          this.box(parent, x, 0.29, pallet, 0.75, 0.44, 0.99, trim)
+          this.box(parent, x, 0.52, pallet, 0.77, 0.04, 1.02, ivory)
         } else if (index === 0 || side < 0) {
-          this.box(parent, x, 0.16, z - 0.8, 0.56, 0.37, 0.69, clay)
-          this.box(parent, x, 0.37, z - 0.8, 0.50, 0.16, 0.59, leaf)
-          this.box(parent, x, 0.28, z + 0.35, 0.55, 0.095, 1.22, timber)
-          this.box(parent, x + side * 0.24, 0.47, z + 0.35, 0.083, 0.31, 1.22, timber)
-          for (const end of [-0.42, 0.42]) this.box(parent, x, 0.11, z + 0.35 + end, 0.26, 0.25, 0.12, bronze)
+          const planter = this.placeOnShoulder(x, z - 0.8, 0.56, 0.69)
+          if (planter !== undefined) {
+            this.box(parent, x, 0.16, planter, 0.56, 0.37, 0.69, clay)
+            this.box(parent, x, 0.37, planter, 0.50, 0.16, 0.59, leaf)
+          }
+          const bench = this.placeOnShoulder(x + side * 0.004, z + 0.35, 0.56, 1.22)
+          if (bench !== undefined) {
+            this.box(parent, x, 0.28, bench, 0.55, 0.095, 1.22, timber)
+            this.box(parent, x + side * 0.24, 0.47, bench, 0.083, 0.31, 1.22, timber)
+            for (const end of [-0.42, 0.42]) this.box(parent, x, 0.11, bench + end, 0.26, 0.25, 0.12, bronze)
+          }
         }
       }
     }
@@ -578,9 +676,11 @@ export class SceneArt {
     const dark = this.surface(this.palette.plinth, 0.66)
     const night = this.scenario.theme === 'night'
     const lamp = night ? this.practicalLight() : this.flat('#fff0c7', 0.92)
-    for (const [x, z] of [[-width / 2 - 1.0, -length * 0.41], [width / 2 + 1.03, length * 0.37]]) {
+    for (const [x, ideal] of [[-width / 2 - 1.0, -length * 0.41], [width / 2 + 1.03, length * 0.37]]) {
       const roadward = -Math.sign(x)
       const head = night ? x + roadward * 0.18 : x
+      const z = this.placeOnShoulder(night ? x + roadward * 0.18 : x, ideal, night ? 0.49 : 0.32, 0.66)
+      if (z === undefined) continue
       this.post(parent, x, z, 0.13, 3.1, dark)
       this.box(parent, head, 3.02, z, night ? 0.49 : 0.32, 0.14, 0.66, dark)
       this.box(parent, head, 2.94, z, 0.28, 0.046, 0.47, lamp, false)
@@ -627,26 +727,31 @@ export class SceneArt {
     const natural = this.scenario.theme === 'garden' || this.scenario.theme === 'alpine'
     const placements = natural ? [[1, -0.44], [1, -0.32], [1, 0.18], [1, 0.33], [-1, -0.29], [-1, 0.24], [-1, 0.41]]
       : this.scenario.theme === 'coast' ? [[1, -0.39], [1, 0.28]] : [[1, -0.43], [-1, 0.32], [-1, 0.45]]
-    const built = this.scenario.scenery?.filter((item) => item.style === 'building') ?? []
-    return placements.flatMap(([side, ratio]) => {
+    return placements.map(([side, ratio]) => {
       const x = side * (bounds.width / 2 + 2.87 + this.random() * 0.47)
       const z = ratio * bounds.length + (this.random() - 0.5) * 1.24
       const size = 0.60 + this.random() * 0.26
-      const placement = {
+      return {
         x: bounds.x + x * Math.cos(rotation) + z * Math.sin(rotation),
         z: bounds.z - x * Math.sin(rotation) + z * Math.cos(rotation),
         width: size, length: size, yaw: this.random() * Math.PI * 2,
       }
-      const margin = size * 1.52
-      const overlapsRoof = built.some((item) => {
-        const dx = placement.x - item.x
-        const dz = placement.z - item.z
-        const yaw = item.yaw ?? 0
-        return Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) < item.width / 2 + margin &&
-          Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) < item.length / 2 + margin
-      })
-      return overlapsRoof ? [] : [placement]
     })
+  }
+
+  placeTree(tree: Rectangle, width: number, length: number): Point | undefined {
+    const bounds = this.scenario.bounds
+    const local = stageLocal(tree, bounds)
+    const yaw = local.yaw ?? 0
+    const cos = Math.abs(Math.cos(yaw))
+    const sin = Math.abs(Math.sin(yaw))
+    const z = this.placeOnShoulder(local.x, local.z, cos * width + sin * length, sin * width + cos * length)
+    if (z === undefined) return
+    const rotation = bounds.yaw ?? 0
+    return {
+      x: bounds.x + local.x * Math.cos(rotation) + z * Math.sin(rotation),
+      z: bounds.z - local.x * Math.sin(rotation) + z * Math.cos(rotation),
+    }
   }
 
   buildProp(obstacle: Obstacle): Group {
@@ -662,7 +767,15 @@ export class SceneArt {
     if (style === 'building') {
       if (this.scenario.scenery?.includes(obstacle)) this.fallbackShadow(obstacle, height)
       if (hairpinTerrace) this.stairCore(group, obstacle, height, material)
-      else if (obstacle.solid !== false) this.building(group, obstacle, height)
+      else if (obstacle.solid !== false) {
+        const structure = new Group()
+        this.building(structure, obstacle, height)
+        // Eaves, awnings, and cladding share the obstacle's collision footprint.
+        const footprint = new Box3().setFromObject(structure)
+        structure.scale.set(width / (2 * Math.max(-footprint.min.x, footprint.max.x)), 1,
+          length / (2 * Math.max(-footprint.min.z, footprint.max.z)))
+        group.add(structure)
+      }
       else if (obstacle === this.landmark) this.buildLandmark(group, obstacle, height)
       else this.annex(group, obstacle, height)
       return group
@@ -680,6 +793,10 @@ export class SceneArt {
       label.rotation.set(-Math.PI / 2, 0, upright ? Math.PI : 0)
       label.scale.set(Math.min(width * 0.82, 5.7), 1.30, 1)
       group.add(label)
+      return group
+    }
+    if (obstacle.solid === false) {
+      this.ground(group, 0, 0.016, 0, width, length, this.flat(obstacle.color ?? this.palette.shoulder, 0.31))
       return group
     }
     if (style === 'cone') {
@@ -708,9 +825,9 @@ export class SceneArt {
       group.add(band)
       return group
     }
-    this.box(group, 0, base + height / 2, 0, width, height, length, material)
     const cap = Math.min(height * 0.28, 0.11)
-    this.box(group, 0, base + height - cap / 2 + 0.001, 0, width, cap, length, light)
+    this.box(group, 0, base + (height - cap) / 2, 0, width, height - cap, length, material)
+    this.box(group, 0, base + height - cap / 2, 0, width, cap, length, light)
     if (style === 'curb' && obstacle.id === 'Raised curb') this.curbsideFootway(group, obstacle)
     if (this.scenario.family === 'C07' && obstacle.id === 'Inside return') this.cornerCourt(group, obstacle, base + height)
     if (style === 'planter' || style === 'island') {
