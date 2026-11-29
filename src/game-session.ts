@@ -7,6 +7,7 @@ import type { Action, Settings } from './settings'
 import type { Cue, Pose, Scenario } from './scenario-types'
 import { DrivingSimulation, SIMULATION_DT } from './simulation'
 import type { ReplayFrame, SweepSample } from './simulation'
+import { viewportIssue, type ViewportIssue } from './viewport'
 import { GameWorld } from './world/game-world'
 
 type SessionState = 'brief' | 'driving' | 'paused' | 'phase' | 'results' | 'replay' | 'restoring'
@@ -31,7 +32,7 @@ export class GameSession {
   readonly controls = new Controls()
   private touchPads = new Map<number, { pad: HTMLElement; origin: HTMLElement }>()
   state: SessionState = 'brief'
-  viewport: 'portrait' | 'small' | '' = ''
+  viewport: ViewportIssue = ''
   touched = false
   quality: Quality
   private readonly world: GameWorld
@@ -349,7 +350,7 @@ export class GameSession {
   private measureViewport = (): void => {
     const width = this.host.clientWidth || innerWidth
     const height = this.host.clientHeight || innerHeight
-    const problem = width <= height ? 'portrait' : width < 480 || height < 250 ? 'small' : ''
+    const problem = viewportIssue(width, height)
     if (problem === this.viewport) return
     this.viewport = problem
     this.host.classList.toggle('viewport-unusable', !!this.viewport)

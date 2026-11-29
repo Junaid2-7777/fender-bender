@@ -10,9 +10,11 @@ import type { GameSession, ReplayPlayback } from './game-session'
 import type { Graphics, ScenarioMeta, VehicleClass } from './scenario-types'
 import { assistanceInfo, bindings, button, classInfo, drivingControls, gameScreen, garage, home, options, safe } from './screens'
 import { lockReason, rememberedFamily } from './progress'
+import { viewportIssue, type ViewportIssue } from './viewport'
 
-type Overlay = 'options' | 'bindings' | 'credits' | 'controls' | 'confirm' | 'game' | ''
+type Overlay = 'options' | 'bindings' | 'credits' | 'controls' | 'confirm' | 'viewport' | 'game' | ''
 type Confirmation = 'restart' | 'leave' | 'reset' | 'checkpoint'
+type BlockedViewport = Exclude<ViewportIssue, ''>
 
 const app = document.querySelector<HTMLElement>('#app')!
 const page = document.createElement('div')
@@ -32,6 +34,7 @@ let activeClass = save.lastClass || 'car'
 let activeFamily = rememberedFamily(familiesFor(activeClass), activeClass, save)
 const familyScroll: Partial<Record<VehicleClass, number>> = {}
 let game: GameSession | undefined
+let pendingJob: { meta: ScenarioMeta; issue: BlockedViewport } | undefined
 let loadAttempt: AbortController | undefined
 let gameError = ''
 let currentMeta: ScenarioMeta | undefined
@@ -63,6 +66,7 @@ function familiesFor(mode: VehicleClass) {
 }
 
 function exitGame(): void {
+  pendingJob = undefined
   loadAttempt?.abort()
   loadAttempt = undefined
   game?.dispose()
@@ -121,6 +125,7 @@ function dialogContent(kind: Overlay, content: string, focusSelector = 'button')
 }
 
 function closeDialog(restoreFocus = true): void {
+  if (overlay === 'viewport') pendingJob = undefined
   overlay = ''
   waitingForKey = undefined
   if (dialog.open) dialog.close()
@@ -184,6 +189,47 @@ function loadDialog(meta: ScenarioMeta): void {
     button('level-select', 'Cancel', { id: 'cancel-load' })))
 }
 
+function currentViewportIssue(): ViewportIssue {
+  return viewportIssue(window.visualViewport?.width ?? innerWidth, window.visualViewport?.height ?? innerHeight)
+}
+
+function showViewportDialog(issue: BlockedViewport, meta?: ScenarioMeta): void {
+  const portrait = issue === 'portrait'
+  const title = portrait ? 'Rotate to landscape' : 'Make more room'
+  const detail = portrait
+    ? meta ? 'Turn your device sideways to load this job.' : 'Turn your device sideways to drive. Your attempt will stay here.'
+    : 'Expand the window to fit the vehicle, the markers, and your controls.'
+  const fullscreen = (touch.matches || navigator.maxTouchPoints > 0) && !document.fullscreenElement && document.fullscreenEnabled
+    ? button('landscape', 'Try fullscreen', { primary: true }) : ''
+  const leave = meta ? button('cancel-viewport', 'Cancel') : button('level-select', 'Level select')
+  dialogContent(meta ? 'viewport' : 'game', panel(meta ? `${meta.id} · ${meta.place}` : 'Landscape play', title, `<p>${detail}</p>`, fullscreen + leave))
+}
+
+function waitForViewport(meta: ScenarioMeta, issue: BlockedViewport): void {
+  if (view !== 'garage') {
+    activeClass = meta.mode
+    activeFamily = meta.family
+    renderGarage('', meta.id)
+  }
+  pendingJob = { meta, issue }
+  showViewportDialog(issue, meta)
+}
+
+function checkPendingViewport(redraw = false): void {
+  const pending = pendingJob
+  if (!pending || view !== 'garage' || overlay !== 'viewport') return
+  const issue = currentViewportIssue()
+  if (issue) {
+    if (redraw || issue !== pending.issue) {
+      pending.issue = issue
+      showViewportDialog(issue, pending.meta)
+    }
+    return
+  }
+  pendingJob = undefined
+  void openJob(pending.meta)
+}
+
 async function openJob(meta: ScenarioMeta): Promise<void> {
   refreshSave(save)
   const reason = lockReason(meta, familiesFor(meta.mode), save)
@@ -191,6 +237,11 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
     renderGarage(reason, meta.id)
     page.querySelector<HTMLElement>(`[data-action="scenario"][data-key="${CSS.escape(meta.id)}"]`)
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    return
+  }
+  const issue = currentViewportIssue()
+  if (issue) {
+    waitForViewport(meta, issue)
     return
   }
   exitGame()
@@ -207,6 +258,11 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
   try {
     const [{ GameSession: Session }, scenario] = await Promise.all([import('./game-session'), loadScenario(meta.id)])
     if (controller.signal.aborted) return
+    const issue = currentViewportIssue()
+    if (issue) {
+      waitForViewport(meta, issue)
+      return
+    }
     const stage = page.querySelector<HTMLElement>('.game-screen')!
     stage.tabIndex = -1
     const candidate = new Session(scenario, stage, sessionSettings(), audio, {
@@ -294,12 +350,7 @@ function showGameDialog(pausedFocus = 'button'): void {
   const meta = game.scenario
   const tag = `${meta.id} · ${assistanceInfo[meta.assistance].title}`
   if (game.viewport && game.state !== 'results' && game.state !== 'restoring') {
-    const portrait = game.viewport === 'portrait'
-    const title = portrait ? 'Rotate to landscape' : 'Make more room'
-    const detail = portrait ? 'Turn your device sideways to drive. Your attempt will stay here.' : 'Expand the window to fit the vehicle, the markers, and your controls.'
-    const switchView = touch.matches && !document.fullscreenElement && document.fullscreenEnabled
-      ? button('landscape', 'Try fullscreen', { primary: true }) : ''
-    dialogContent('game', panel('Landscape play', title, `<p>${detail}</p>`, switchView + button('level-select', 'Level select')))
+    showViewportDialog(game.viewport)
   } else if (game.state === 'driving') {
     closeDialog(false)
     game.host.focus({ preventScroll: true })
@@ -363,6 +414,7 @@ async function fullscreen(landscape: boolean): Promise<void> {
     // Keep the rotate prompt and options available when the browser refuses.
   }
   if (overlay === 'options') showOptions()
+  else if (overlay === 'viewport') checkPendingViewport(true)
 }
 
 function updateReplay(playback: ReplayPlayback): void {
@@ -387,8 +439,10 @@ function closeCurrentOverlay(): void {
     if (confirmation === 'reset') showOptions()
     else showGameDialog()
   } else if (overlay === 'credits') closeDialog()
+  else if (overlay === 'viewport') closeDialog()
   else if (overlay === 'game') {
-    if (game?.state === 'replay') game.finishReplay()
+    if (loadAttempt && currentMeta && dialog.querySelector('#cancel-load')) renderGarage('', currentMeta.id)
+    else if (game?.state === 'replay') game.finishReplay()
     else if (game && !game.viewport && game.state === 'paused') game.start()
   }
 }
@@ -438,6 +492,7 @@ function activate(action: string, key = ''): void {
       break
     case 'fullscreen': void fullscreen(false); break
     case 'landscape': void fullscreen(true); break
+    case 'cancel-viewport': closeDialog(); break
     case 'clear-progress': showConfirm('reset'); break
     case 'cancel-confirm': closeCurrentOverlay(); break
     case 'confirm': {
@@ -555,6 +610,13 @@ window.addEventListener('storage', event => {
 })
 touch.addEventListener('change', applySettings)
 reducedMotion.addEventListener('change', applySettings)
+window.addEventListener('resize', () => checkPendingViewport())
+window.visualViewport?.addEventListener('resize', () => checkPendingViewport())
+document.addEventListener('fullscreenchange', () => checkPendingViewport(true))
+window.addEventListener('pagehide', () => {
+  if (loadAttempt && currentMeta) renderGarage('', currentMeta.id)
+  else if (pendingJob) closeDialog(false)
+})
 window.addEventListener('blur', cancelBindingCapture)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) cancelBindingCapture()
