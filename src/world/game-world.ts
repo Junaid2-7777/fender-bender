@@ -170,6 +170,10 @@ export class GameWorld {
     this.resize()
   }
 
+  get contextLost(): boolean {
+    return this.renderer.getContext().isContextLost()
+  }
+
   private resize(): void {
     if (this.closed) return
     const width = Math.max(this.container.clientWidth, 1)

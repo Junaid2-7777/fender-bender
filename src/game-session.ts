@@ -37,6 +37,7 @@ export class GameSession {
   private readonly world: GameWorld
   private readonly lifetime = new AbortController()
   private ready = false
+  private stateAfterGraphicsRestore: Exclude<SessionState, 'restoring'> = 'brief'
   private frameId = 0
   private idleTimer = 0
   private waitingAtRest = false
@@ -105,7 +106,8 @@ export class GameSession {
     this.bindInputs()
     this.measureViewport()
     this.ready = true
-    this.requestFrame()
+    if (this.world.contextLost) this.interruptGraphics()
+    else this.requestFrame()
   }
 
   get goalLabel(): string {
@@ -134,7 +136,11 @@ export class GameSession {
   }
 
   start(): void {
-    if (this.viewport || this.state === 'restoring') return
+    if (!this.ready || this.viewport || this.state === 'restoring') return
+    if (this.world.contextLost) {
+      this.interruptGraphics()
+      return
+    }
     this.simulation.resumePhase()
     this.replay = undefined
     this.setState('driving')
@@ -312,11 +318,17 @@ export class GameSession {
     }, { signal })
     this.host.addEventListener('webglcontextlost', event => {
       event.preventDefault()
-      this.setState('restoring')
+      this.interruptGraphics()
     }, { capture: true, signal })
     this.host.addEventListener('webglcontextrestored', () => {
-      if (this.state === 'restoring') this.setState('paused')
+      if (this.state === 'restoring' && !this.world.contextLost) this.setState(this.stateAfterGraphicsRestore)
     }, { capture: true, signal })
+  }
+
+  private interruptGraphics(): void {
+    if (this.state === 'restoring') return
+    this.stateAfterGraphicsRestore = this.state === 'driving' || this.state === 'replay' ? 'paused' : this.state
+    this.setState('restoring')
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
