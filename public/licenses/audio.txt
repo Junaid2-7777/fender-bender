@@ -1,0 +1,50 @@
+Fender Bender audio credits
+
+The recordings listed here are distributed under Creative Commons Zero 1.0
+Universal. Fender Bender uses edited MP3 versions. The edits include trimming,
+filtering, level matching, and seam fades for continuous playback.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Car engine and brake
+  Car Sound Effects Pack (low quality) by GGBotNet, OpenGameArt
+  car.mp3 uses car_engine_loop_2_0.ogg.
+  brake.mp3 uses car_parking_brake_0.ogg.
+  https://opengameart.org/content/car-sound-effects-pack-low-quality
+
+SUV engine
+  SFX_Car_Engine_Outside_Idle.wav by GiocoSound, Freesound
+  Used in suv.mp3.
+  https://freesound.org/people/GiocoSound/sounds/401552/
+
+Truck engine
+  Diesel Truck Idling Front.wav by ibirdfilm, Freesound
+  Used in truck.mp3.
+  https://freesound.org/people/ibirdfilm/sounds/128160/
+
+Road noise
+  Cars driving slowly with engine noise in parking lot by evsecrets, Freesound
+  The filtered rolling sound is used in road.mp3.
+  https://freesound.org/people/evsecrets/sounds/332641/
+
+Interface, shifting, and metal contacts
+  Mechanical Sounds by Brian MacIntosh (BMacZero), OpenGameArt
+  click.mp3 uses typewriter.wav.
+  shift.mp3 uses lightclunk2.wav.
+  body.mp3 uses lightclunk1.wav.
+  metal.mp3 uses clank1.wav.
+  https://opengameart.org/content/mechanical-sounds
+
+Curb contact
+  Dragging a Cinderblock Across Concrete by PostProdDog, Freesound
+  Used in curb.mp3.
+  https://freesound.org/people/PostProdDog/sounds/578488/
+
+Wall contact
+  Hard Impact on Concrete by Elements-Library, Freesound
+  Used in wall.mp3.
+  https://freesound.org/people/Elements-Library/sounds/683774/
+
+Acoustic score and results
+  Acoustic loop by smallclone, Freesound
+  Used in music.mp3. Two short guitar phrases are used in finish.mp3 and failure.mp3.
+  https://freesound.org/people/smallclone/sounds/718173/
