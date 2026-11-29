@@ -5,7 +5,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Graphics, Obstacle, Point, Pose, Rectangle, Scenario } from '../scenario-types'
-import { vehicleFootprints } from '../simulation'
+import { rectangleCorners, vehicleFootprints } from '../simulation'
 import { Marks } from './marks'
 import { cameraOffset, inZone, SceneArt, sunOffset } from './scene-art'
 
@@ -27,6 +27,8 @@ export interface WorldAssists {
   replayArea?: Rectangle
   replayInset?: number
   overview?: boolean
+  /** Supply once when the compact layout changes. An empty list clears the offset. */
+  compactHud?: readonly DOMRectReadOnly[]
   highContrast?: boolean
   reducedMotion?: boolean
 }
@@ -133,6 +135,112 @@ function disposeMeshes(...roots: Object3D[]): void {
   materials.forEach((material) => material.dispose())
 }
 
+type ScreenPoint = { x: number; y: number }
+type ScreenRect = Pick<DOMRectReadOnly, 'left' | 'right' | 'top' | 'bottom'>
+
+interface ProjectedRegion {
+  outline: ScreenPoint[]
+  bounds: ScreenRect
+  area: number
+  weight: number
+}
+
+function polygonArea(points: readonly ScreenPoint[]): number {
+  return Math.abs(points.reduce((sum, { x, y }, index) => {
+    const next = points[(index + 1) % points.length]
+    return sum + x * next.y - y * next.x
+  }, 0)) / 2
+}
+
+function projectedRegion(points: ScreenPoint[], weight: number): ProjectedRegion {
+  const hull = (ordered: readonly ScreenPoint[]): ScreenPoint[] => {
+    const edge: ScreenPoint[] = []
+    for (const point of ordered) {
+      while (edge.length > 1) {
+        const a = edge[edge.length - 2]
+        const b = edge[edge.length - 1]
+        if ((b.x - a.x) * (point.y - a.y) > (b.y - a.y) * (point.x - a.x)) break
+        edge.pop()
+      }
+      edge.push(point)
+    }
+    edge.pop()
+    return edge
+  }
+  points.sort((a, b) => a.x - b.x || a.y - b.y)
+  const bounds = {
+    left: points[0].x, right: points[points.length - 1].x,
+    top: Math.min(...points.map(point => point.y)), bottom: Math.max(...points.map(point => point.y)),
+  }
+  const outline = [...hull(points), ...hull(points.reverse())]
+  return { outline, bounds, area: polygonArea(outline), weight }
+}
+
+function intersectionArea(region: ProjectedRegion, box: ScreenRect): number {
+  const { bounds } = region
+  if (bounds.left >= box.right || bounds.right <= box.left || bounds.top >= box.bottom || bounds.bottom <= box.top) return 0
+  if (bounds.left >= box.left && bounds.right <= box.right && bounds.top >= box.top && bounds.bottom <= box.bottom) return region.area
+  let points = region.outline
+  const clip = (axis: keyof ScreenPoint, threshold: number, sign: number): void => {
+    const inside: ScreenPoint[] = []
+    for (const [index, a] of points.entries()) {
+      const b = points[(index + 1) % points.length]
+      const first = (a[axis] - threshold) * sign >= 0
+      const second = (b[axis] - threshold) * sign >= 0
+      if (first) inside.push(a)
+      if (first !== second) {
+        const t = (threshold - a[axis]) / (b[axis] - a[axis])
+        inside.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+      }
+    }
+    points = inside
+  }
+  clip('x', box.left, 1)
+  clip('x', box.right, -1)
+  clip('y', box.top, 1)
+  clip('y', box.bottom, -1)
+  return polygonArea(points)
+}
+
+function screenRect(box: ScreenRect, x: number, y: number, padding: number): ScreenRect {
+  return { left: box.left - x - padding, right: box.right - x + padding,
+    top: box.top - y - padding, bottom: box.bottom - y + padding }
+}
+
+function chooseCompactShift(regions: ProjectedRegion[], floor: ProjectedRegion, hud: readonly ScreenRect[], view: ScreenRect): ScreenPoint {
+  const covered = (region: ProjectedRegion, screen: ScreenRect, blockers: readonly ScreenRect[]): number => {
+    const visible = intersectionArea(region, screen) - blockers.reduce((sum, box) => sum + intersectionArea(region, box), 0)
+    return Math.max(0, Math.min(1, 1 - visible / region.area))
+  }
+  if (regions.every(region => covered(region, view, hud) < .005)) return { x: 0, y: 0 }
+  const floorVisible = intersectionArea(floor, view)
+  const loss = (x: number, y: number) => {
+    const distance = Math.hypot(x, y)
+    if (distance > 35) return Infinity
+    const viewport = screenRect(view, x, y, -2)
+    const blockers = hud.map(box => screenRect(box, x, y, 2))
+    const cropping = Math.max(0, floorVisible - intersectionArea(floor, screenRect(view, x, y, 0))) / floor.area
+    return distance + cropping * 155 + regions.reduce((sum, region) => sum + region.weight * covered(region, viewport, blockers), 0)
+  }
+  let best = { x: 0, y: 0 }
+  let score = loss(0, 0)
+  const consider = (x: number, y: number): void => {
+    const candidate = loss(x, y)
+    if (candidate >= score - .0001) return
+    best = { x, y }
+    score = candidate
+  }
+  // Search the nearby pixel offsets first, then refine the best at CSS-pixel precision.
+  for (let x = -32; x <= 32; x += 4) {
+    for (let y = -32; y <= 32; y += 4) consider(x, y)
+  }
+  const coarse = best
+  for (let x = coarse.x - 4; x <= coarse.x + 4; x++) {
+    for (let y = coarse.y - 4; y <= coarse.y + 4; y++) consider(x, y)
+  }
+  return best
+}
+
 export class GameWorld {
   readonly canvas: HTMLCanvasElement
   private readonly renderer: WebGLRenderer
@@ -152,6 +260,7 @@ export class GameWorld {
   private overview = false
   private replayArea?: Rectangle
   private replayInset = 0
+  private compactShift: ScreenPoint = { x: 0, y: 0 }
   private closed = false
 
   constructor(private readonly container: HTMLElement) {
@@ -258,7 +367,52 @@ export class GameWorld {
     this.camera.right = size * this.aspect / 2
     this.camera.top = size * (1 - reserved) / 2
     this.camera.bottom = this.camera.top - size
+    if (!this.overview && !replay) this.applyCompactShift()
     this.camera.updateProjectionMatrix()
+  }
+
+  private applyCompactShift(): void {
+    const { x, y } = this.compactShift
+    const dx = x * (this.camera.right - this.camera.left) / Math.max(1, this.container.clientWidth)
+    const dy = y * (this.camera.top - this.camera.bottom) / Math.max(1, this.container.clientHeight)
+    this.camera.left -= dx
+    this.camera.right -= dx
+    this.camera.top += dy
+    this.camera.bottom += dy
+  }
+
+  private frameCompactStart(scenario: Scenario, pose: Pose, phase: number, step: number, hud: readonly ScreenRect[]): ScreenPoint {
+    const ground = (zone: Rectangle, weight: number) =>
+      projectedRegion(rectangleCorners(zone).map(point => this.projectPoint(point, .04)), weight)
+    const regions = vehicleFootprints(scenario.vehicle, pose).map((body, index) => {
+      const height = index === 0 ? scenario.vehicle.height : scenario.vehicle.trailer!.height
+      const points = rectangleCorners(body).flatMap(point => [this.projectPoint(point, 0), this.projectPoint(point, height)])
+      return projectedRegion(points, 19000)
+    })
+    const goals = scenario.phases[phase].goals.slice(step)
+    for (const [index, goal] of goals.entries()) {
+      if (goal.kind === 'park') {
+        regions.push(ground(goal.zone, 3800))
+        if (goal.trailerZone) regions.push(ground(goal.trailerZone, 3800))
+        for (const zone of goal.keepClear ?? []) regions.push(ground(zone, 3800))
+        continue
+      }
+      const weight = index === 0 ? 3000 : 240
+      if (goal.kind === 'gate' && goal.method === 'visit') {
+        regions.push(ground(goal.zone, weight))
+        continue
+      }
+      // Include the arrow and gate label on the approach side of the crossing line.
+      const yaw = goal.zone.yaw ?? 0
+      regions.push(ground({
+        ...goal.zone,
+        x: goal.zone.x - Math.sin(yaw) * .65,
+        z: goal.zone.z - Math.cos(yaw) * .65,
+        length: goal.kind === 'entry' || goal.facing === 'reverse' ? 2.1 : 1.62,
+      }, weight))
+    }
+    const view = { left: 0, top: 0, right: this.container.clientWidth, bottom: this.container.clientHeight }
+    return chooseCompactShift(regions, ground(scenario.bounds, 0), hud, view)
   }
 
   private async readModel(scope: SceneScope, key: string): Promise<void> {
@@ -528,14 +682,20 @@ export class GameWorld {
     if (!scope?.body) return
     const overview = assists.overview ?? this.overview
     const replayInset = assists.replayInset ?? 0
-    if (overview !== this.overview || assists.replayArea !== this.replayArea || replayInset !== this.replayInset) {
+    const { pose } = snapshot
+    const phase = MathUtils.clamp(snapshot.phase ?? 0, 0, scope.scenario.phases.length - 1)
+    if (overview !== this.overview || assists.replayArea !== this.replayArea || replayInset !== this.replayInset || assists.compactHud) {
       this.overview = overview
       this.replayArea = assists.replayArea
       this.replayInset = replayInset
+      if (assists.compactHud) this.compactShift = { x: 0, y: 0 }
       this.frameCamera()
+      if (assists.compactHud?.length && !overview && !this.replayArea) {
+        this.compactShift = this.frameCompactStart(scope.scenario, pose, phase, snapshot.step ?? 0, assists.compactHud)
+        this.applyCompactShift()
+        this.camera.updateProjectionMatrix()
+      }
     }
-    const { pose } = snapshot
-    const phase = MathUtils.clamp(snapshot.phase ?? 0, 0, scope.scenario.phases.length - 1)
     this.setPhase(scope, phase)
     scope.body.position.set(pose.x, 0, pose.z)
     scope.body.rotation.y = pose.yaw
@@ -587,6 +747,7 @@ export class GameWorld {
     this.overview = false
     this.replayArea = undefined
     this.replayInset = 0
+    this.compactShift = { x: 0, y: 0 }
     this.scene.background = new Color('#26383b')
     this.frameCamera()
     this.draw()

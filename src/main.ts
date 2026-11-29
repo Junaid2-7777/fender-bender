@@ -144,7 +144,7 @@ function cancelBindingCapture(): void {
 }
 
 function panel(label: string, title: string, content: string, actions: string): string {
-  return `<div class="panel-title"><h2 id="dialog-title">${safe(title)}</h2>${label ? `<p class="modal-tag">${safe(label)}</p>` : ''}</div>${content}<div class="dialog-actions">${actions}</div>`
+  return `<div class="panel-title"><h2 id="dialog-title" tabindex="-1">${safe(title)}</h2>${label ? `<p class="modal-tag">${safe(label)}</p>` : ''}</div>${content}<div class="dialog-actions">${actions}</div>`
 }
 
 function showOptions(focusSelector = 'button'): void {
@@ -368,7 +368,7 @@ function showGameDialog(pausedFocus = 'button'): void {
     const part = `${meta.id} · Part ${sim.phaseIndex + 1} of ${meta.phases.length}`
     dialogContent('game', panel(part, sim.phase.label, `<p>${safe(game.goalLabel)}</p>`,
       button('start-drive', 'Continue driving', { primary: true }) + button('level-select', 'Level select')),
-    'button', 'checkpoint')
+    '#dialog-title', 'checkpoint')
   } else if (game.state === 'results') {
     const { nextVariant, nextFamily } = upcoming(meta)
     const next = nextVariant ? button('next-variant', `Next job · ${assistanceInfo[nextVariant.assistance].title}`, { primary: true }) : ''
@@ -376,7 +376,7 @@ function showGameDialog(pausedFocus = 'button'): void {
     const record = `<dl class="result-stats${sim.clean ? ' result-stats--clean' : ''}"><div><dt>Contacts</dt><dd>${sim.contactCount}</dd></div>${meta.assistance === 'hint' ? `<div><dt>Hints requested</dt><dd>${sim.hintCount}</dd></div>` : ''}</dl>`
     const retry = lockReason(meta, familiesFor(meta.mode), save) ? '' : button('retry', 'Retry')
     const replay = game.canReplay ? button('replay', 'Replay contact') : ''
-    const focus = replay && dialog.classList.contains('dialog--replay') ? '[data-action="replay"]' : 'button'
+    const focus = replay && dialog.classList.contains('dialog--replay') ? '[data-action="replay"]' : '#dialog-title'
     const resetNote = runAfterReset ? '<p>Progress was reset while this job was open. Start a fresh attempt to save a new result.</p>' : ''
     dialogContent('game', panel(`${meta.id} · ${meta.place}`, sim.clean ? 'Clean run' : 'Job complete', record + resetNote,
       next + family + replay + retry + button('level-select', 'Level select')), focus, 'result')

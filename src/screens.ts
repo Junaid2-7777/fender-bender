@@ -215,7 +215,7 @@ export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
       <header class="game-header">
         <div class="game-job"><span class="job-id">${safe(scenario.id)}</span><div><strong>${safe(scenario.place)}</strong><small>${assist.title} · ${classInfo[scenario.mode].name}</small></div></div>
         <div class="game-actions">
-          ${scenario.assistance === 'hint' ? button('hint', '<span class="bulb" aria-hidden="true"></span> Hint', { id: 'hint-button', extra: 'aria-pressed="false"' }) : ''}
+          ${scenario.assistance === 'hint' ? button('hint', '<span class="bulb" aria-hidden="true"></span><span class="hint-label">Hint</span>', { id: 'hint-button', extra: 'aria-label="Hint" aria-pressed="false"' }) : ''}
           ${button('overview', 'Overview', { id: 'overview-button', extra: 'aria-pressed="false"' })}
           ${button('pause', 'Pause', { id: 'pause-button' })}
         </div>

@@ -53,6 +53,9 @@ export class GameSession {
   private idleTimer = 0
   private waitingAtRest = false
   private needsRepaint = true
+  private viewportWidth = 0
+  private viewportHeight = 0
+  private compactFramingDirty = false
   private replaySeek = false
   private time = 0
   private accumulator = 0
@@ -137,6 +140,10 @@ export class GameSession {
 
   refreshSettings(settings: Settings): void {
     const graphicsChanged = settings.graphics !== this.settings.graphics
+    if (this.host.classList.contains('compact-drive') &&
+        (settings.largeText !== this.settings.largeText || settings.swapThumbs !== this.settings.swapThumbs)) {
+      this.compactFramingDirty = true
+    }
     this.settings = settings
     this.invalidate()
     if (graphicsChanged) {
@@ -157,6 +164,9 @@ export class GameSession {
     if (this.world.contextLost) {
       this.interruptGraphics()
       return
+    }
+    if ((this.state === 'brief' || this.state === 'phase') && this.host.classList.contains('compact-drive')) {
+      this.compactFramingDirty = true
     }
     this.simulation.resumePhase()
     this.replay = undefined
@@ -303,6 +313,7 @@ export class GameSession {
     }, { signal })
     window.addEventListener('resize', this.measureViewport, { signal })
     window.visualViewport?.addEventListener('resize', this.measureViewport, { signal })
+    touchMedia.addEventListener('change', this.measureViewport, { signal })
     const endTouch = (event: PointerEvent) => {
       if (!this.touchPads.delete(event.pointerId)) return
       this.controls.releasePointer(event.pointerId)
@@ -370,6 +381,16 @@ export class GameSession {
     const width = this.host.clientWidth || innerWidth
     const height = this.host.clientHeight || innerHeight
     const problem = viewportIssue(width, height)
+    const wasCompact = this.host.classList.contains('compact-drive')
+    // Short touch viewports put the header and controls closest to the driving surface.
+    const compact = !problem && width <= 580 && height <= 340 && (touchMedia.matches || navigator.maxTouchPoints > 0)
+    this.host.classList.toggle('compact-drive', compact)
+    if (width !== this.viewportWidth || height !== this.viewportHeight || compact !== wasCompact) {
+      this.viewportWidth = width
+      this.viewportHeight = height
+      this.compactFramingDirty ||= compact || wasCompact
+      this.invalidate()
+    }
     this.measureReplayInset()
     if (problem === this.viewport) {
       if (!this.touched && this.state === 'driving') this.invalidate()
@@ -436,7 +457,6 @@ export class GameSession {
     const pathDue = this.pathNeedsUpdate && now - this.lastPathAt >= 83
     if (this.state !== 'restoring' && (this.needsRepaint || pathDue || this.replay?.playing)) {
       this.draw(now)
-      this.updateHud(now)
       this.updateVehicleMarker()
       this.needsRepaint = false
     }
@@ -549,6 +569,12 @@ export class GameSession {
     const step = this.state === 'results' ? Math.min(sim.stepIndex, sim.phase.goals.length - 1) : sim.stepIndex
     const bayIssue = this.touched && !contactPoint && this.state === 'driving' && Math.abs(sim.speed) < .03 &&
       feedback?.kind === 'outside-goal' ? feedback.point : undefined
+    this.updateGuide(cue, !!guided, followUp)
+    this.updateHud(now)
+    const compactHud = this.compactFramingDirty && this.state === 'driving' && !this.viewport && !this.overview
+      ? this.host.classList.contains('compact-drive') ? this.hudObstacles() : []
+      : undefined
+    if (compactHud) this.compactFramingDirty = false
     this.world.render({
       pose: replayFrame?.pose ?? sim.pose, steering: replayFrame?.steering ?? sim.steering,
       phase: replayFrame ? contact?.phase : sim.phaseIndex,
@@ -558,12 +584,11 @@ export class GameSession {
     }, {
       focus: cue?.focus, path: this.cachedPath,
       contact: contactPoint, bayIssue, replayArea: this.replay?.area, replayInset: this.replay?.inset,
-      overview: this.overview,
+      overview: this.overview, compactHud,
       highContrast: this.settings.highContrast,
       reducedMotion: this.settings.reducedMotion,
     })
     this.replaySeek = false
-    this.updateGuide(cue, !!guided, followUp)
   }
 
   private replayFrame(now: number): ReplayFrame | undefined {
@@ -599,9 +624,7 @@ export class GameSession {
       return
     }
     const { x, y } = this.world.projectPoint(this.simulation.pose, this.scenario.vehicle.height)
-    const occupied = Array.from(this.host.querySelectorAll<HTMLElement>(
-      '.game-job, .game-actions, .objective-card, .guide, .contact, .drive-hud, .touch-steering, .touch-motion',
-    ), element => element.getBoundingClientRect()).filter(rect => rect.width && rect.height)
+    const occupied = this.hudObstacles()
     const covered = (left: number, top: number, right: number, bottom: number) => occupied.some(rect =>
       left < rect.right && right > rect.left && top < rect.bottom && bottom > rect.top)
     if (covered(x - 1, y - 1, x + 1, y + 1)) {
@@ -626,6 +649,12 @@ export class GameSession {
       marker.style.left = `${Math.round(placement.left)}px`
       marker.style.top = `${Math.round(placement.top)}px`
     }
+  }
+
+  private hudObstacles(): DOMRect[] {
+    return Array.from(this.host.querySelectorAll<HTMLElement>(
+      '.game-job, .game-actions .button, .objective-card, .guide, #coach-button, .contact, .drive-hud, .touch-steering, .touch-motion',
+    ), element => element.getBoundingClientRect()).filter(rect => rect.width && rect.height)
   }
 
   private updateHud(now: number): void {
