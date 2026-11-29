@@ -53,10 +53,10 @@ function perpendicular(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'tight'
   const yaw = reverse ? halfTurn : 0
   const alignment = { yaw, tolerance: 0.15 }
   const guidance = reverse
-    ? [cue('From past the opening, steer the back of the car between the two bay lines.', mouth, { preview: 'reverse' }),
+    ? [cue('Back slowly from here. Steer the rear toward the opening between the bay lines.', mouth, { preview: 'reverse' }),
       cue('As the rear turns in, watch the front corner that swings into the aisle.', aisle, { near: box(1.6, 0.2, 7.4, 8.4), preview: 'reverse' }),
-      cue('The car is in line. Straighten the wheels and back until both bumpers fit.', bay, { near: box(0, 4.0, 5.1, 8.2), heading: alignment, preview: 'reverse' })]
-    : [cue(tight ? 'Line up in the aisle before you reach the column base.' : 'Aim between the two bay lines. Leave room to straighten before you reach them.', focus, { preview: 'forward' }),
+      cue('Your angle matches the bay. Check both side gaps, then back until both bumpers fit.', bay, { near: box(0, 4.0, 5.1, 8.2), heading: alignment, preview: 'reverse' })]
+    : [cue(tight ? 'Line up in the aisle before you reach the column base.' : 'Aim at the painted bay. Use the highlighted space to get straight before you enter.', focus, { preview: 'forward' }),
       cue(tight ? 'Still at an angle? Back into the aisle and line up before the column.' : 'Use the aisle to turn the car until its sides match the bay lines.', mouth, { near: aisle, heading: { ...alignment, aligned: false }, preview: 'off' }),
       cue('If both sides fit between the lines, straighten the wheels and roll in.', mouth, { near: aisle, heading: alignment, preview: 'forward' }),
       cue('Stop between the lines once the rear bumper is inside. Leave room before the curb.', bay, { near: bay, preview: 'off' }),
@@ -89,6 +89,8 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
   const reverseRoom = box(4.7, -0.8, 3.6, 3.5)
   const lane = box(0.8, 6.0, 4.8, 16)
   const setup = box(1.9, length / 2 + 2.3, 3.0, 5.5)
+  const farEnd = box(1.5, (reverse ? -1 : 1) * (length / 2 + 1.45), 3.7, 5.2)
+  const entryDirection = reverse ? 'rear-first' : 'nose-first'
   const guidance = depart
     ? [cue('Back straight to make room at the front. Keep a gap behind your rear bumper.', behind, { preview: 'reverse' }),
       cue('Stop backing. Turn away from the curb and pull forward past the car ahead.', lead, { near: reverseRoom, preview: 'forward' }),
@@ -101,13 +103,22 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
       : [cue('Pass the car behind the gap. Turn the nose through the dashed opening toward the curb.', mouth, { step: 0, preview: 'forward' }),
         cue('Before the nose reaches the car ahead, steer away from the curb so the rear can come in.', lead, { step: 0, near: box(3.2, -0.8, 4.2, 6.6), preview: 'forward' }),
         cue('Straighten beside the curb. Stop once both bumpers fit inside the box.', bay, { step: 1, preview: 'off' })]
+  if (!depart) guidance.push(
+    cue(reverse ? 'Straighten in the road. Pull alongside the car ahead of the gap before backing again.' : 'Use the road to get behind the gap. Approach the opening nose-first.', reverse ? setup : behind, { step: 0, near: farEnd, preview: 'off' }),
+    cue(`Move the whole car back into the road. Try the dashed opening again ${entryDirection}.`, mouth, { recovery: 'wrong-entry', preview: 'off' }),
+    cue('Return the whole car to the road. On your next try, cross between both end marks.', mouth, { recovery: 'missed-gate', preview: 'off' }),
+    cue('Check which way the arrow points. Use the road to straighten if you need room.', bay, { recovery: 'heading', preview: 'off' }),
+  )
   const hints = depart
     ? [cue('If the front gap is smaller, back up to give the nose room to turn.', behind, { preview: 'reverse' }),
       cue('The near corner of the car ahead is the one your nose has to clear.', lead, { near: box(4.3, 2.0, 5.2, 7), heading: { yaw: 0, tolerance: 0.15, aligned: false }, preview: 'forward', followUp: 'Pull into the lane. Wait for your rear corner to clear before turning back.' }),
       cue('If the rear bumper has passed the parked row, stay in the lane toward the exit.', exit, { near: lane, heading: { yaw: 0, tolerance: 0.60 }, preview: 'forward' })]
     : [cue(reverse ? 'The car ahead is your starting reference. Its back bumper is the corner your nose has to clear.' : 'Use the open length behind the car ahead. The rear needs room to follow the nose into the gap.', reverse ? lead : mouth, { step: 0, preview: reverse ? 'reverse' : 'forward', followUp: reverse ? 'Check that the nose has room to swing before you steer the other way.' : 'Try a shallower turn if the nose reaches the curb while the rear is still in the lane.' }),
+      cue(reverse ? 'The setup is beside the car ahead of the gap. Pull forward there before backing in.' : 'The setup is behind the gap. Get back there in the road before turning in.', reverse ? setup : behind, { step: 0, near: farEnd, preview: 'off' }),
       cue('Check both sides against the curb. You can make a small correction before stopping.', bay, { step: 1, preview: 'off' }),
-      cue(reverse ? 'Move fully back into the lane, then try the opening rear-first.' : 'Move fully back into the lane, then try the opening nose-first.', mouth, { recovery: 'wrong-entry', preview: 'off' })]
+      cue(`Move fully back into the lane, then try the opening ${entryDirection}.`, mouth, { recovery: 'wrong-entry', preview: 'off' }),
+      cue('The entry is only the length of the dashed line. Return to the road and try between its ends.', mouth, { recovery: 'missed-gate', preview: 'off' }),
+      cue('Your car fits inside the box. The arrow shows which way the nose needs to point.', bay, { recovery: 'heading', preview: 'off', followUp: 'Use the lane to line up with the arrow if there’s too little room to correct inside the box.' })]
   return {
     spawn: depart ? pose(4.93, length / 2 - 2.48) : reverse ? pose(1.91 - i * 0.23, length / 2 + 2.45 + i * 0.1) : pose(1.84 - i * 0.15, -length / 2 - 3.9 - i * 0.2),
     bounds: box(0, 0, 17.8 + i * 0.6, 37 + i * 2),

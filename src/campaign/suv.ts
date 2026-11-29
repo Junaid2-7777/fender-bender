@@ -74,10 +74,11 @@ function perpendicular(art: Site, i: Variant, depart: boolean): Layout {
   const upright = prop('Pillar base', 'bollard', box(-2.42, 3.9 - i * 0.3, 1.22, 1.23), art.accent, 2.9)
   const pocket = box(0.2, -3.45 - i * 0.25, 6.45, 7.4)
   const exit = box(11.7 + i * 0.2, -3.1 - i * 0.38, 7.25, 0.22, right)
+  const acrossAisle = neighbor(art, 2, depart ? -2.6 + i * 1.4 : -6.8, depart ? -8.9 - i * 0.37 : -8.85 - i, right)
   const obstacles = [neighbor(art, 0, 3.45 - i * 0.19, 5.35 - i * 0.27),
     depart ? upright : i === 1 ? prop('Telescope crate', 'crate', box(-3.22, 5.8, 2, 4), art.accent, 1.45) : neighbor(art, 1, -3.55, 5.8),
     prop('Wheel stop', 'curb', box(0, 9.08 + i * 0.07, 15, 0.39), art.accent, 0.18),
-    neighbor(art, 2, depart ? -2.6 + i * 1.4 : -6.8, depart ? -8.9 - i * 0.37 : -8.85 - i, right)]
+    acrossAisle]
   if (!depart && i === 1) obstacles.push(prop('Retaining wall', 'wall', box(2.3, -10.25, 18.5, 0.7), art.accent, 1.1))
   const mouth = box(0, bay.z - bay.length / 2, bay.width, 0.55)
   const setup = box(4.2, -4.7, 7.6, 4.4)
@@ -86,12 +87,14 @@ function perpendicular(art: Site, i: Variant, depart: boolean): Layout {
     bounds: box(1.7, -1.35, 32, 27), obstacles,
     phases: [depart
       ? phase('Back out and drive away', [visit('Back fully into the marked aisle', pocket), gate('Drive through the exit nose-first', exit)], [
-        cue('Back straight until the front bumper is past the pillar base.', upright, { step: 0, preview: 'reverse' }),
-        cue('Turn in the aisle. Watch the front corner beside the pillar as it swings out.', pocket, { step: 1, preview: 'reverse' }),
+        cue('Back straight past the pillar. Keep the wheels centered.', upright, { step: 0, preview: 'reverse' }),
+        cue('Keep backing straight until the front bumper is inside the marked aisle.', pocket, { step: 0, near: box(0, 0.6, 5.5, 6.3), preview: 'reverse' }),
+        cue('Use the open side to turn toward the exit. Watch the parked vehicle across the aisle.', acrossAisle, { step: 1, preview: 'off' }),
         cue('The nose faces the exit. Drive forward until the rear bumper crosses the stripe.', exit, { step: 1, heading: { yaw: right, tolerance: 0.35 }, preview: 'forward' }),
       ], [
-        cue('The front corner beside the pillar can hit even when the rear is clear. Back straight a little farther before turning.', upright, { step: 0, preview: 'reverse' }),
-        cue('Check the parked vehicle across the aisle before reversing any farther. Use the open side to turn toward the exit.', pocket, { step: 1, preview: 'reverse', followUp: 'Cross the exit nose-first, with room for the rear bumper to follow.' }),
+        cue('Keep the front corner beside the pillar clear. The whole SUV has to enter the marked aisle.', upright, { step: 0, preview: 'reverse', followUp: 'Back straight until the front bumper is inside the marked rectangle, then turn.' }),
+        cue('The parked vehicle across the aisle limits how far you can back. Use the open side to turn.', acrossAisle, { step: 1, preview: 'off', followUp: 'Turn toward the exit arrow and cross the stripe nose-first.' }),
+        cue('Once the nose faces the exit, follow the arrow until your rear bumper is through.', exit, { step: 1, heading: { yaw: right, tolerance: 0.35 }, preview: 'forward' }),
       ])
       : phase('Back into the bay', [park('Park with the nose facing the aisle', bay, halfTurn)], [
         cue('From past the opening, back slowly and aim the rear between the bay stripes.', setup, { preview: 'reverse' }),
