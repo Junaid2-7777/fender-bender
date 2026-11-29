@@ -82,13 +82,13 @@ function exitGame(): void {
   runGeneration = undefined
 }
 
-function renderHome(focus: 'play' | 'options' = 'play'): void {
+function renderHome(focus: 'play' | 'options' | null = 'play'): void {
   exitGame()
   closeDialog(false)
   view = 'home'
   page.innerHTML = home()
   window.scrollTo(0, 0)
-  page.querySelector<HTMLElement>(`[data-action="${focus}"]`)?.focus({ preventScroll: true })
+  if (focus) page.querySelector<HTMLElement>(`[data-action="${focus}"]`)?.focus({ preventScroll: true })
 }
 
 function renderGarage(note = '', focus?: string): void {
@@ -772,4 +772,5 @@ window.addEventListener('keydown', event => {
 })
 
 applySettings()
-renderHome()
+// Cross-origin embeds can receive focus after the player interacts with the frame.
+renderHome(window.self === window.top ? 'play' : null)
