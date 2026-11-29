@@ -118,7 +118,7 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
   const bay = box(x, isParallel ? -3.6 : -11.65, (isParallel ? 5.75 : dock ? 6.4 : 6.5) - i * 0.4, (isParallel ? 21.2 : 16.5) - i * 0.3, yaw)
   const tail = box(...along(bay, -bay.length / 2 + 0.85), bay.width, 1.65, yaw)
   const approach = box(...along(bay, bay.length / 2 + (dock ? 8.2 : 11.4), isParallel ? -6.3 : -1.3), 10.2, 13.8, yaw)
-  const start = isParallel ? pose(x - 6.4 - i * 0.32, 16.4 - i * 0.7, 0, 0)
+  const start = isParallel ? pose(x - 4.6 - i * 0.22, 16.4 - i * 0.7, 0, 0)
     : dock ? pose(15.2 + i * 0.46, 6.8 + i * 0.76, right, right)
       : pose(...along(bay, (isOffset ? 28.7 : 25.9) - i * 0.35, isOffset ? -5.0 - i * 0.54 : -0.74 - i * 0.68), yaw - 0.015 * i, yaw - 0.015 * i)
   const obstacles = isParallel
@@ -160,22 +160,24 @@ function turnaround(art: Site, i: Variant): Layout {
 }
 
 function dispatch(art: Site, i: Variant): Layout {
-  const dock = reverseBerth(art, i, i === 1 ? 'angled' : 'dock')
   const route = box(-10.75 - i * 0.62, 7.75 + i * 0.35, 8.65 - i * 0.15, 0.25)
   const inspection = box(7.2 + i * 0.5, 26.75 - i * 0.3, 8.55 - i * 0.2, 0.24, right)
+  const bay = box(3.65 + i * 0.52, inspection.z - i * 0.18, 7.7 - i * 0.22, 16.55 - i * 0.2, right - (i === 1 ? 0.18 : 0))
+  const back = box(...along(bay, -bay.length / 2 + 0.8), bay.width, 1.6, bay.yaw)
   const marks = i === 1 ? [gate('Clear inspection inbound', route), gate('Clear inspection outbound', inspection)]
     : [gate('Round the approach corner', route), gate('Clear the check-in gate', inspection)]
-  const dockPhase = dock.phases[0]
   return {
     spawn: pose(-12.7 - i * 0.48, -7.75 - i * 0.52), bounds: box(0, 5.0, 72.8, 72.7),
-    obstacles: [...dock.obstacles.filter((obstacle) => obstacle.id !== 'Across the lane'),
+    obstacles: [neighbor(art, 0, 15.5 + i * 0.5, inspection.z + 5.4, right),
+      neighbor(art, 1, 13.5 - i * 0.4, inspection.z - 6.6, right),
       prop('Inside corner block', i === 1 ? 'crate' : 'barrier', box(0.6 + i, 15.35 + i * 0.52, 12.3 - i * 0.36, 13.3), art.accent, 1.25),
       neighbor(art, 2, -19.75 + i * 0.56, 15.4 - i * 0.42, 0),
       prop('Apron limit', 'wall', box(5.5, 34.35, 33.8, 0.85), art.accent, 0.9)],
-    phases: [phase('Follow the route, then back into the assigned dock', [...marks, ...dockPhase.goals], [
+    phases: [phase('Follow the route, then back into the assigned dock', [...marks, markedRigPark('Reverse into the loading berth and stop inside its lines', bay)], [
       cue('Follow the marked approach. Wait for the trailer to clear each obstacle before changing steering.', route, 0),
       cue('Continue around the check-in block and bring the whole trailer across the inspection stripe.', inspection, 1),
-      ...dockPhase.cues.map((prompt) => ({ ...prompt, step: 2 })),
+      cue('Use the open apron to align the trailer with the loading berth before backing.', bay, 2),
+      cue('Back along the berth lines, then stop with both bodies inside the marked area.', back, 2, bay),
     ])], view: { center: { x: 0.6, z: 9.4 }, size: 45 },
   }
 }

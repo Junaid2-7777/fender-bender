@@ -163,7 +163,7 @@ function turnaround(art: Site, i: Variant, reverseApproach: boolean): Layout {
     : [prop('End wall', 'wall', box(0, 8.85, 15.3, 0.67), art.accent, 0.93),
       prop('Long wall', 'curb', box(-5.85 + i * 0.28, 1.15, 0.69, 17.8), art.accent, 0.37),
       neighbor(art, 0, 5.8 + i * 0.25, 1.1 - i * 0.55), neighbor(art, 1, -7.5, 5.25 + i * 0.1, right),
-      neighbor(art, 2, 6.35, -6.7, 0)];
+      neighbor(art, 2, 6.35, -6.7, 0)]
   return {
     spawn: reverseApproach ? pose(0.55 - i * 0.2, 9.35 - i * 0.15, -0.04 * i) : pose(-0.65 + i * 0.4, -11.6),
     bounds: box(0, reverseApproach ? -2.2 : -2.6, 25, reverseApproach ? 39 : 34), obstacles,
@@ -197,7 +197,7 @@ function access(art: Site, i: Variant): Layout {
 
 function returnTrip(art: Site, i: Variant): Layout {
   const base = i === 0 ? perpendicular(art, 0, false) : i === 1 ? roofFork(art, 1) : offsetGates(art, 2, true)
-  const exit = i === 0 ? box(11.8, -3.9, 6.7, 0.25, right) : i === 1 ? box(10.75, 8.7, 6.5, 0.25, right) : box(-10.2, 15.85, 6.9, 0.25, left)
+  const exit = i === 0 ? box(11.8, -3.9, 6.7, 0.25, right) : i === 1 ? box(10.75, 8.7, 8.55, 0.25, right) : box(-10.2, 15.85, 8.4, 0.25, left)
   const newVehicle = i === 0 ? neighbor(art, 2, -1.8, -5.8, right, 'Arriving shuttle')
     : i === 1 ? neighbor(art, 2, 1.8, 6.5, right, 'Fish van') : neighbor(art, 2, 4.4, 10.45, 0, 'Event shuttle')
   const room = i === 0 ? box(4.15, -2.5, 6.7, 8.5) : i === 1 ? box(8.7, 13.1, 7.8, 7.6) : box(-1.45, 17, 9.9, 7.8)

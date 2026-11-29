@@ -68,8 +68,8 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
   const length = mode === 'nose' ? 12 - i * 0.7 : depart ? 8.25 - i * 0.26 : 8.6 - i * 0.35
   const bay = box(4.93, 0, 2.98, length)
   const mouth = box(bay.x - bay.width / 2, bay.z, length - 0.24, bay.width, right)
-  const lead = neighbor(art, 0, 4.91 - i * 0.12, length / 2 + 3.43, i === 2 ? -0.075 : 0)
-  const behind = neighbor(art, 1, 4.98, -length / 2 - 2.95 - V(i, [0.2, 0.31, 0]), i === 1 ? 0.065 : 0)
+  const lead = neighbor(art, 0, 4.91 - i * 0.12, 0, i === 2 ? -0.075 : 0)
+  const behind = neighbor(art, 1, 4.98, 0, i === 1 ? 0.065 : 0)
   // Align the physical bumper, including where the same model is used in a wider apron.
   lead.z = length / 2 + lead.length / 2 + (depart ? 0.18 : 0.3)
   behind.z = -length / 2 - behind.length / 2 - (depart ? 0.16 : 0.32)
@@ -96,16 +96,12 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
   }
 }
 
-function V<T>(i: Variant, choices: Choice<T>): T {
-  return choices[i]
-}
-
 function baySide(zone: Rectangle, amount: number): [number, number] {
   return [zone.x + amount * Math.cos(zone.yaw ?? 0), zone.z - amount * Math.sin(zone.yaw ?? 0)]
 }
 
 function angled(art: Site, i: Variant): Layout {
-  const yaw = V(i, [0.56, 0.73, 0.93])
+  const yaw = [0.56, 0.73, 0.93][i]
   const bay = box(0.3, 4.7, 3.34 - i * 0.13, 5.58, yaw)
   const a = baySide(bay, -3.27 + i * 0.11)
   const b = baySide(bay, 3.45 - i * 0.07)
@@ -162,7 +158,7 @@ function turnAround(art: Site, i: Variant): Layout {
 
 function returnTrip(art: Site, i: Variant): Layout {
   const base = i === 2 ? parallel(art, 0, 'reverse') : perpendicular(art, i, i === 0 ? 'reverse' : 'nose')
-  const exit = i === 2 ? box(-5.9, -9.15, 6.0, 0.22, halfTurn) : box(9.15 + i * 0.28, -3.5 - i, 7.1, 0.25, right)
+  const exit = i === 2 ? box(-5.9, -9.15, 7.8, 0.22, halfTurn) : box(9.15 + i * 0.28, -3.5 - i, i === 1 ? 8.8 : 7.1, 0.25, right)
   const blocker = i === 2 ? neighbor(art, 2, 1.7, 8.2, right, 'New service van') : neighbor(art, 2, -0.9, -8.4 - i * 0.35, right, 'New delivery van')
   const pocket = i === 2 ? box(1.3, -5.6, 5.5, 5.4) : box(3.9, -4.1, 6.45, 5.6)
   const arrival = base.phases[0]
