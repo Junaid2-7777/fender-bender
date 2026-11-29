@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CanvasTexture, Color, CylinderGeometry, ExtrudeGeometry, Group,
+  BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group,
   IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape,
   SphereGeometry, SRGBColorSpace, type Material, type Object3D,
 } from 'three'
@@ -67,6 +67,37 @@ roofProfile.lineTo(0.5, 0)
 roofProfile.closePath()
 const roofGeometry = new ExtrudeGeometry(roofProfile, { depth: 1, bevelEnabled: false })
 roofGeometry.translate(0, 0, -0.5)
+
+function sculptSnow(sections: readonly [number, number, number, number][]): BufferGeometry {
+  const profile = [[-0.5, 0], [-0.33, 0.56], [-0.06, 1], [0.23, 0.73], [0.5, 0]]
+  const positions: number[] = []
+  const indices: number[] = []
+  for (const [z, width, height, center] of sections) {
+    for (const [x, y] of profile) positions.push(center + x * width, y * height, z)
+  }
+  for (let section = 0; section < sections.length - 1; section++) {
+    for (let column = 0; column < profile.length - 1; column++) {
+      const a = section * profile.length + column
+      const b = a + profile.length
+      indices.push(a, b, a + 1, a + 1, b, b + 1)
+    }
+  }
+  const mesh = new BufferGeometry()
+  mesh.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  mesh.setIndex(indices)
+  mesh.computeVertexNormals()
+  return mesh
+}
+
+// The shoulder banks taper at both ends. The roof deposits have a longer edge against the wind.
+const snowBankGeometry = sculptSnow([
+  [-0.50, 0.06, 0.08, 0.05], [-0.39, 0.62, 0.44, 0.10], [-0.18, 0.94, 0.91, -0.04],
+  [0.04, 1.00, 1.00, -0.02], [0.25, 0.82, 0.67, 0.06], [0.41, 0.52, 0.28, 0.12], [0.50, 0.08, 0.07, 0.11],
+])
+const snowPatchGeometry = sculptSnow([
+  [-0.50, 0.25, 0.09, -0.30], [-0.39, 0.60, 0.55, -0.17], [-0.20, 0.91, 0.85, -0.02],
+  [0.03, 0.79, 1.00, -0.06], [0.24, 0.94, 0.62, 0.02], [0.42, 0.71, 0.35, -0.10], [0.50, 0.34, 0.08, -0.21],
+])
 
 export function seededRandom(seed: number): () => number {
   let state = seed >>> 0
@@ -271,6 +302,7 @@ export class SceneArt {
   private readonly owned = new Set<CanvasTexture>()
   private readonly random: () => number
   private readonly landmark?: Obstacle
+  private readonly winter: boolean
 
   constructor(readonly scenario: Scenario, readonly root: Group) {
     const original = palettes[scenario.theme]
@@ -279,6 +311,7 @@ export class SceneArt {
       ground: `#${new Color(original.ground).multiplyScalar(0.94 + (scenario.seed % 13) * 0.009).getHexString()}`,
     }
     this.random = seededRandom(scenario.seed)
+    this.winter = /\bwinter\b/i.test(scenario.place)
     const backdrop = (scenario.scenery ?? []).filter((obstacle) => obstacle.style === 'building' && obstacle.solid === false)
     const cameraDistance = (item: Obstacle) => item.x * cameraOffset.x + item.z * cameraOffset.z
     this.landmark = backdrop.reduce<Obstacle | undefined>((far, item) => !far || cameraDistance(item) < cameraDistance(far) ? item : far, undefined)
@@ -420,6 +453,7 @@ export class SceneArt {
     if (coastal) this.harbor(dressing, width, length)
     if (theme === 'garage' || theme === 'industry') this.perimeterBarrier(dressing, width, length)
     if (theme === 'garden' || theme === 'alpine') this.gardenEdge(dressing, width, length)
+    if (this.winter) this.plowedShoulders(dressing, width, length)
     this.streetDetails(dressing, width, length)
     this.addLamps(dressing, width, length)
   }
@@ -463,6 +497,26 @@ export class SceneArt {
     }
   }
 
+  private snowBank(parent: Group, x: number, y: number, z: number, width: number, height: number, length: number,
+    geometry = snowBankGeometry): Mesh {
+    const bank = new Mesh(geometry, this.surface('#d0dcd9', 0.98))
+    bank.position.set(x, y, z)
+    bank.scale.set(width, height, length)
+    bank.receiveShadow = true
+    parent.add(bank)
+    return bank
+  }
+
+  private plowedShoulders(parent: Group, width: number, length: number): void {
+    const banks = [
+      [-1, -0.36, 0.13, 0.74, 0.20], [-1, 0.27, 0.19, 0.83, 0.25],
+      [1, -0.39, 0.11, 0.88, 0.22], [1, 0.08, 0.16, 0.77, 0.24],
+    ]
+    for (const [side, center, reach, breadth, height] of banks) {
+      this.snowBank(parent, side * (width / 2 + 1.82), 0.008, length * center, breadth, height, length * reach)
+    }
+  }
+
   private gardenEdge(parent: Group, width: number, length: number): void {
     const lawn = this.surface(this.palette.plants)
     const darkerLeaf = this.surface('#485f43')
@@ -475,6 +529,7 @@ export class SceneArt {
       this.box(parent, x, 0.04, z, 1.85, 0.17, bed, stone)
       this.box(parent, x, 0.15, z, 1.78, 0.07, bed - 0.01, top)
       this.box(parent, x, 0.198, z, 1.47, 0.045, bed - 0.23, lawn)
+      if (this.winter) this.snowBank(parent, x, 0.217, z + bed * 0.06, 1.41, 0.19, bed * 0.83)
       for (let section = -bed / 2 + 0.75; section < bed / 2 - 0.42; section += 1.23) {
         const plant = new Mesh(shrub, this.random() < 0.55 ? lawn : darkerLeaf)
         plant.position.set(x + (this.random() - 0.5) * 0.50, 0.45, z + section)
@@ -660,6 +715,13 @@ export class SceneArt {
     if (this.scenario.family === 'C07' && obstacle.id === 'Inside return') this.cornerCourt(group, obstacle, base + height)
     if (style === 'planter' || style === 'island') {
       this.box(group, 0, base + height + 0.026, 0, width * 0.87, 0.05, length * 0.80, this.surface(this.palette.plants))
+      if (this.winter) {
+        const outer = obstacle.id === 'Bypass shoulder'
+        const bank = this.snowBank(group, width * (outer ? 0.06 : -0.035), base + height + 0.048,
+          length * (outer ? 0.095 : -0.03), width * (outer ? 0.66 : 0.79), outer ? 0.13 : 0.18,
+          length * (outer ? 0.63 : 0.78), outer ? snowBankGeometry : snowPatchGeometry)
+        if (outer) bank.rotation.y = Math.PI
+      }
     }
     if (hairpinTerrace) this.terraceLandmark(group, obstacle, base + height + 0.051)
     if (style === 'crate') {
@@ -836,6 +898,7 @@ export class SceneArt {
     this.box(group, 0, height + 0.07, length * 0.12, width * 0.76, 0.17, length * 0.76, roof)
     this.box(group, side * (width * 0.35 + 0.02), height * 0.35, length * 0.04, 0.06, height * 0.7, length * 0.17, door, false)
     this.box(group, 0, height + 0.22, length * 0.22, width * 0.26, 0.18, length * 0.18, door)
+    if (this.winter) this.snowBank(group, width * 0.07, height + 0.153, length * 0.02, width * 0.60, 0.11, length * 0.51, snowPatchGeometry)
     if (this.scenario.theme === 'night') {
       this.box(group, side * (width * 0.35 + 0.06), height * 0.63, length * 0.04, 0.025, 0.105, length * 0.13, this.practicalLight(), false)
     }
@@ -907,9 +970,24 @@ export class SceneArt {
         break
       case 'lodge': {
         const snow = /winter|lodge/i.test(place)
-        const roof = this.surface(snow ? '#a8b2b2' : '#525b57')
+        const roof = this.surface(this.winter ? '#66767a' : snow ? '#a8b2b2' : '#525b57')
+        const roofWidth = width + 0.57
+        const roofLength = length + 0.51
+        const roofBase = height + 0.09
+        const rise = height * 0.39
         const timber = this.surface('#816955')
-        this.addGable(group, width + 0.57, length + 0.51, height + 0.09, height * 0.39, roof)
+        this.addGable(group, roofWidth, roofLength, roofBase, rise, roof)
+        if (this.winter) {
+          const angle = Math.atan2(rise, roofWidth / 2)
+          const slope = Math.hypot(roofWidth / 2, rise)
+          for (const sign of [-1, 1]) {
+            const deep = sign === side
+            const cap = this.snowBank(group, sign * roofWidth * 0.233, roofBase + rise * 0.534,
+              roofLength * (deep ? -0.04 : 0.09), slope * (deep ? 0.92 : 0.74), deep ? 0.18 : 0.12,
+              roofLength * (deep ? 0.94 : 0.68), deep ? snowPatchGeometry : snowBankGeometry)
+            cap.rotation.z = -sign * angle
+          }
+        }
         this.box(group, -side * width * 0.20, height + 0.94, -length * 0.19, 0.39, 1.39, 0.47, timber)
         this.box(group, side * (width / 2 + 0.09), height * 0.62, 0, 0.23, 0.19, length, timber, false)
         for (const z of [-0.37, -0.16, 0.08, 0.35]) this.box(group, side * (width / 2 + 0.051), height * 0.48, length * z, 0.10, height * 0.91, 0.12, timber, false)
@@ -917,6 +995,8 @@ export class SceneArt {
       }
       case 'civic':
         this.box(group, 0, height + 0.28, 0, width * 0.78, 0.34, length * 0.93, chalk)
+        if (this.winter) this.snowBank(group, -side * width * 0.025, height + 0.448, -length * 0.035,
+          width * 0.73, 0.17, length * 0.86, snowPatchGeometry)
         this.box(group, side * (width / 2 + 0.28), height * 0.70, 0, 0.62, 0.20, length * 0.62, chalk)
         for (const z of [-0.28, -0.1, 0.1, 0.28]) this.post(group, side * (width / 2 + 0.53), length * z, 0.15, height * 0.69, chalk)
         this.box(group, side * (width / 2 + 0.037), height * 0.32, 0, 0.075, height * 0.62, length * 0.38, shade, false)
