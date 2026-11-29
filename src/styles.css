@@ -276,6 +276,26 @@ button:disabled { cursor: default; opacity: .55; }
 .garage-note { color: var(--road); font-size: .86rem; margin-top: .55rem; }
 .garage-note:empty { display: none; }
 .game-screen { --pad-width: clamp(42px, 7vw, 72px); position: fixed; inset: 0; isolation: isolate; overflow: hidden; background: #263c42; touch-action: none; }
+.vehicle-marker {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid #f6edcd91;
+  border-radius: 3px;
+  padding: .14rem .3rem;
+  background: #0b181f;
+  color: var(--chalk);
+  font-size: .66rem;
+  line-height: 1;
+  font-weight: 760;
+  pointer-events: none;
+}
+.vehicle-marker::after { content: ''; position: absolute; background: #f6edcd91; }
+.vehicle-marker:is([data-side="above"], [data-side="below"])::after { left: 50%; width: 1px; height: 5px; }
+.vehicle-marker[data-side="above"]::after { top: 100%; }
+.vehicle-marker[data-side="below"]::after { bottom: 100%; }
+.vehicle-marker:is([data-side="left"], [data-side="right"])::after { top: 50%; width: 5px; height: 1px; }
+.vehicle-marker[data-side="left"]::after { left: 100%; }
+.vehicle-marker[data-side="right"]::after { right: 100%; }
 #world, #world canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 #world { z-index: -1; }
 .game-header {

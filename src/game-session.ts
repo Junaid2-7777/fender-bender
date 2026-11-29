@@ -83,6 +83,7 @@ export class GameSession {
     guideCopy: HTMLElement
     contact: HTMLElement
     contactText: HTMLElement
+    vehicleMarker: HTMLElement
     speed: HTMLElement
     precision: HTMLElement
     brake: HTMLElement
@@ -108,6 +109,7 @@ export class GameSession {
       goal: get('#hud-goal'), status: get('#hud-status'), objectiveStep: get('#hud-step'), guide: get('#guide'),
       guideTitle: get('#guide-title'), guideCopy: get('#guide-copy'), contact: get('#contact'),
       contactText: get('#contact-text'), speed: get('#speed'), precision: get('#precision-status'), brake: get('#brake-status'),
+      vehicleMarker: get('#vehicle-marker'),
     }
     this.world = new GameWorld(get('#world'))
     this.world.setQuality(this.quality)
@@ -369,7 +371,10 @@ export class GameSession {
     const height = this.host.clientHeight || innerHeight
     const problem = viewportIssue(width, height)
     this.measureReplayInset()
-    if (problem === this.viewport) return
+    if (problem === this.viewport) {
+      if (!this.touched && this.state === 'driving') this.invalidate()
+      return
+    }
     this.viewport = problem
     this.host.classList.toggle('viewport-unusable', !!this.viewport)
     if (problem && (this.state === 'driving' || this.state === 'replay')) this.pause()
@@ -432,6 +437,7 @@ export class GameSession {
     if (this.state !== 'restoring' && (this.needsRepaint || pathDue || this.replay?.playing)) {
       this.draw(now)
       this.updateHud(now)
+      this.updateVehicleMarker()
       this.needsRepaint = false
     }
     if (this.state === 'driving') {
@@ -541,7 +547,7 @@ export class GameSession {
     const contactPoint = contact && (replayFrame || (contact.phase === sim.phaseIndex && now < this.contactUntil))
       ? contact.point : undefined
     const step = this.state === 'results' ? Math.min(sim.stepIndex, sim.phase.goals.length - 1) : sim.stepIndex
-    const bayIssue = !contactPoint && this.state === 'driving' && Math.abs(sim.speed) < .03 &&
+    const bayIssue = this.touched && !contactPoint && this.state === 'driving' && Math.abs(sim.speed) < .03 &&
       feedback?.kind === 'outside-goal' ? feedback.point : undefined
     this.world.render({
       pose: replayFrame?.pose ?? sim.pose, steering: replayFrame?.steering ?? sim.steering,
@@ -586,6 +592,42 @@ export class GameSession {
     this.host.querySelector('#hint-button')?.setAttribute('aria-pressed', String(!!cue && !guided))
   }
 
+  private updateVehicleMarker(): void {
+    const marker = this.nodes.vehicleMarker
+    if (this.state !== 'driving' || this.viewport || this.touched || this.scenario.assistance === 'guided') {
+      marker.hidden = true
+      return
+    }
+    const { x, y } = this.world.projectPoint(this.simulation.pose, this.scenario.vehicle.height)
+    const occupied = Array.from(this.host.querySelectorAll<HTMLElement>(
+      '.game-job, .game-actions, .objective-card, .guide, .contact, .drive-hud, .touch-steering, .touch-motion',
+    ), element => element.getBoundingClientRect()).filter(rect => rect.width && rect.height)
+    const covered = (left: number, top: number, right: number, bottom: number) => occupied.some(rect =>
+      left < rect.right && right > rect.left && top < rect.bottom && bottom > rect.top)
+    if (covered(x - 1, y - 1, x + 1, y + 1)) {
+      marker.hidden = true
+      return
+    }
+    marker.hidden = false
+    const w = marker.offsetWidth
+    const h = marker.offsetHeight
+    const candidates = [
+      { side: 'above', left: x - w / 2, top: y - h - 5 },
+      { side: 'below', left: x - w / 2, top: y + 5 },
+      { side: 'right', left: x + 5, top: y - h / 2 },
+      { side: 'left', left: x - w - 5, top: y - h / 2 },
+    ]
+    const placement = candidates.find(({ left, top }) => left >= 4 && top >= 4 &&
+      left + w <= this.host.clientWidth - 4 && top + h <= this.host.clientHeight - 4 &&
+      !covered(left - 2, top - 2, left + w + 2, top + h + 2))
+    marker.hidden = !placement
+    if (placement) {
+      marker.dataset.side = placement.side
+      marker.style.left = `${Math.round(placement.left)}px`
+      marker.style.top = `${Math.round(placement.top)}px`
+    }
+  }
+
   private updateHud(now: number): void {
     const sim = this.simulation
     if (this.goalLabel !== this.shownGoal) {
@@ -599,7 +641,7 @@ export class GameSession {
     if (phases > 1) step = 'Part ' + (sim.phaseIndex + 1) + '/' + phases
     if (goals > 1) step += (step ? ' · ' : '') + (Math.min(sim.stepIndex + 1, goals) + '/' + goals)
     this.setText(this.nodes.objectiveStep, step)
-    const notice = sim.feedback?.kind === 'contact' && showContact ? '' : sim.feedback?.message ?? ''
+    const notice = !this.touched || (sim.feedback?.kind === 'contact' && showContact) ? '' : sim.feedback?.message ?? ''
     this.nodes.status.classList.toggle('hud-status--contact', sim.feedback?.kind === 'contact')
     if (this.shownFeedback !== notice) {
       this.shownFeedback = notice

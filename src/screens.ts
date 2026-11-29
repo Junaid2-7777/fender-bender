@@ -211,6 +211,7 @@ export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
   return `
     <main class="game-screen" aria-label="Driving area">
       <div id="world"></div>
+      <span id="vehicle-marker" class="vehicle-marker" aria-hidden="true" hidden>You</span>
       <header class="game-header">
         <div class="game-job"><span class="job-id">${safe(scenario.id)}</span><div><strong>${safe(scenario.place)}</strong><small>${assist.title} · ${classInfo[scenario.mode].name}</small></div></div>
         <div class="game-actions">

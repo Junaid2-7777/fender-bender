@@ -179,6 +179,14 @@ export class GameWorld {
     return this.renderer.getContext().isContextLost()
   }
 
+  projectPoint(point: Point, height: number): { x: number; y: number } {
+    const projected = new Vector3(point.x, height, point.z).project(this.camera)
+    return {
+      x: (1 + projected.x) * this.container.clientWidth / 2,
+      y: (1 - projected.y) * this.container.clientHeight / 2,
+    }
+  }
+
   private resize(): void {
     if (this.closed) return
     const width = Math.max(this.container.clientWidth, 1)
