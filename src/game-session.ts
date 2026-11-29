@@ -153,9 +153,8 @@ export class GameSession {
       this.perfFrames = 0
       this.perfWindows = 0
     }
-    const keyOrder: Action[] = ['left', 'right', 'forward', 'reverse', 'brake']
-    this.host.querySelectorAll<HTMLElement>('.key-help kbd').forEach((node, index) => {
-      node.textContent = displayKey(settings.keys[keyOrder[index]])
+    this.host.querySelectorAll<HTMLElement>('.key-help [data-driving-key]').forEach(node => {
+      node.textContent = displayKey(settings.keys[node.dataset.drivingKey as Action])
     })
   }
 

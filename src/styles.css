@@ -402,6 +402,7 @@ button:disabled { cursor: default; opacity: .55; }
   bottom: var(--edge-bottom);
   transform: translateX(-50%);
   display: flex;
+  justify-content: center;
   gap: .62rem;
   background: #0d2027d4;
   padding: .2rem .5rem;
@@ -495,6 +496,23 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 .result-stats dt { color: var(--muted); font-size: .78rem; }
 .result-stats dd { margin: .1rem 0 0; font-size: 1.3rem; font-weight: 800; }
 .result-stats--clean div:first-child dd { color: var(--mint); }
+.dialog .result-milestone {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  border-top: 1px solid var(--line);
+  padding-top: .35rem;
+  color: var(--mint);
+  font: 700 1.12rem/1.15 var(--display);
+}
+.result-milestone::before {
+  content: '';
+  width: .62rem;
+  height: .34rem;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-.08rem) rotate(-45deg);
+}
 .loading-progress { display: block; accent-color: var(--road); margin-top: .85rem; width: 100%; height: .65rem; }
 .screen-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .large-text { font-size: 115%; }

@@ -209,6 +209,7 @@ export function drivingControls(settings: Settings, touch: boolean): string {
 
 export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
   const assist = assistanceInfo[scenario.assistance]
+  const key = (action: Action) => `<kbd data-driving-key="${action}">${safe(displayKey(settings.keys[action]))}</kbd>`
   return `
     <main class="game-screen" aria-label="Driving area">
       <div id="world"></div>
@@ -239,7 +240,7 @@ export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
         <span id="speed" class="mono" aria-hidden="true">0 km/h</span>
         <span id="precision-status" class="precision-status" hidden>Precision</span><span id="brake-status" class="brake-status" hidden>Braking</span>
       </div>
-      <div class="key-help" aria-hidden="true"><span><kbd>${safe(displayKey(settings.keys.left))}</kbd> <kbd>${safe(displayKey(settings.keys.right))}</kbd> Steer</span><span><kbd>${safe(displayKey(settings.keys.forward))}</kbd> <kbd>${safe(displayKey(settings.keys.reverse))}</kbd> Drive</span><span><kbd>${safe(displayKey(settings.keys.brake))}</kbd> Brake</span></div>
+      <div class="key-help" aria-hidden="true"><span>${key('left')} ${key('right')} Steer</span><span>${key('forward')} ${key('reverse')} Drive</span><span>${key('brake')} Brake</span><span>${key('precision')} Slow</span></div>
       <div class="touch-controls" aria-label="Touch driving">
         <div class="touch-steering">
           <button type="button" data-hold="left" aria-label="Steer left">←</button>

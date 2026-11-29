@@ -40,6 +40,7 @@ let loadAttempt: AbortController | undefined
 let gameError = ''
 let currentMeta: ScenarioMeta | undefined
 let runAfterReset = false
+let resultMilestone = ''
 let runGeneration: string | undefined
 let focusBeforeDialog: HTMLElement | null = null
 
@@ -75,6 +76,7 @@ function exitGame(): void {
   currentMeta = undefined
   gameError = ''
   runAfterReset = false
+  resultMilestone = ''
   runGeneration = undefined
 }
 
@@ -304,10 +306,21 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
 
 function storeCompletion(session: GameSession, attemptGeneration?: string): void {
   const sim = session.simulation
-  storageAvailable = recordCompletion(save, session.scenario.id, {
+  const { id, mode } = session.scenario
+  refreshSave(save)
+  const firstFinish = !save.done[id]
+  storageAvailable = recordCompletion(save, id, {
     clean: sim.clean, contacts: sim.contactCount, hints: sim.hintCount,
   }, attemptGeneration)
   runAfterReset = !!attemptGeneration && attemptGeneration !== save.progressGeneration
+  resultMilestone = ''
+  if (firstFinish && !runAfterReset && save.done[id]) {
+    const allJobs = campaignFamilies.flatMap(family => family.variants)
+    if (allJobs.every(job => save.done[job.id])) resultMilestone = 'Campaign complete'
+    else if (allJobs.filter(job => job.mode === mode).every(job => save.done[job.id])) {
+      resultMilestone = `All ${classInfo[mode].name} jobs complete`
+    }
+  }
 }
 
 function restartJob(fromCheckpoint = false): void {
@@ -322,6 +335,7 @@ function restartJob(fromCheckpoint = false): void {
     runGeneration = save.progressGeneration
     runAfterReset = false
   }
+  resultMilestone = ''
   game.restart(fromCheckpoint)
 }
 
@@ -371,15 +385,18 @@ function showGameDialog(pausedFocus = 'button'): void {
     '#dialog-title', 'checkpoint')
   } else if (game.state === 'results') {
     const { nextVariant, nextFamily } = upcoming(meta)
-    const next = nextVariant ? button('next-variant', `Next job · ${assistanceInfo[nextVariant.assistance].title}`, { primary: true }) : ''
-    const family = nextFamily ? button('next-family', 'Next maneuver', { primary: !nextVariant }) : ''
+    const next = !resultMilestone && nextVariant ? button('next-variant', `Next job · ${assistanceInfo[nextVariant.assistance].title}`, { primary: true }) : ''
+    const family = !resultMilestone && nextFamily ? button('next-family', 'Next maneuver', { primary: !nextVariant }) : ''
     const record = `<dl class="result-stats${sim.clean ? ' result-stats--clean' : ''}"><div><dt>Contacts</dt><dd>${sim.contactCount}</dd></div>${meta.assistance === 'hint' ? `<div><dt>Hints requested</dt><dd>${sim.hintCount}</dd></div>` : ''}</dl>`
     const retry = lockReason(meta, familiesFor(meta.mode), save) ? '' : button('retry', 'Retry')
     const replay = game.canReplay ? button('replay', 'Replay contact') : ''
     const focus = replay && dialog.classList.contains('dialog--replay') ? '[data-action="replay"]' : '#dialog-title'
+    const milestone = resultMilestone ? `<p class="result-milestone">${safe(resultMilestone)}</p>` : ''
     const resetNote = runAfterReset ? '<p>Progress was reset while this job was open. Start a fresh attempt to save a new result.</p>' : ''
-    dialogContent('game', panel(`${meta.id} · ${meta.place}`, sim.clean ? 'Clean run' : 'Job complete', record + resetNote,
-      next + family + replay + retry + button('level-select', 'Level select')), focus, 'result')
+    const browse = button('level-select', 'Level select', { primary: !!resultMilestone })
+    const actions = resultMilestone ? browse + replay + retry : next + family + replay + retry + browse
+    dialogContent('game', panel(`${meta.id} · ${meta.place}`, sim.clean ? 'Clean run' : 'Job complete', record + milestone + resetNote,
+      actions), focus, 'result')
   } else if (game.state === 'restoring') {
     dialogContent('game', panel(tag, 'Graphics interrupted',
       '<p>The driving scene is paused. If the view stays unavailable, reload the job or return to the level list.</p>',
