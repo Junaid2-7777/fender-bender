@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
+  BoxGeometry, CanvasTexture, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
 } from 'three'
 import type { Goal, Point, Rectangle } from '../scenario-types'
 import { inZone } from './scene-art'
@@ -24,6 +24,35 @@ function frame(group: Group, width: number, length: number, thickness: number, a
 
 function flat(color: string, opacity = 1): MeshBasicMaterial {
   return new MeshBasicMaterial({ color, opacity, transparent: opacity !== 1, depthWrite: opacity === 1, toneMapped: false })
+}
+
+function clearInstances(group: Group): void {
+  for (const child of group.children) {
+    if (child instanceof InstancedMesh) child.dispose()
+  }
+  group.clear()
+}
+
+function batchLines(group: Group): void {
+  group.updateWorldMatrix(true, true)
+  const batches = new Map<MeshBasicMaterial, Mesh[]>()
+  group.traverse((object) => {
+    if (!(object instanceof Mesh) || object.geometry !== flatGeometry || !(object.material instanceof MeshBasicMaterial)) return
+    const group = batches.get(object.material)
+    if (group) group.push(object)
+    else batches.set(object.material, [object])
+  })
+  const inverse = group.matrixWorld.clone().invert()
+  const matrix = new Matrix4()
+  for (const [material, lines] of batches) {
+    if (lines.length < 2) continue
+    const batch = new InstancedMesh(flatGeometry, material, lines.length)
+    lines.forEach((line, index) => {
+      batch.setMatrixAt(index, matrix.multiplyMatrices(inverse, line.matrixWorld))
+      line.removeFromParent()
+    })
+    group.add(batch)
+  }
 }
 
 export class Marks {
@@ -125,7 +154,7 @@ export class Marks {
     if (goals === this.goalSet && this.current === live) return
     this.goalSet = goals
     this.current = live
-    this.goals.clear()
+    clearInstances(this.goals)
     goals.forEach((goal, index) => {
       if (index < live) return
       const active = index === live
@@ -151,6 +180,7 @@ export class Marks {
       }
       if (goals.length > 1) this.glyph(group, String(index + 1), width / 2 - 0.42, -0.64, 0.65, 0.65)
     })
+    batchLines(this.goals)
   }
 
   showFocus(zone?: Rectangle): void {
@@ -166,7 +196,7 @@ export class Marks {
   showPath(sweep?: readonly { bodies?: readonly Rectangle[] }[]): void {
     if (this.assistPath === sweep) return
     this.assistPath = sweep
-    this.path.clear()
+    clearInstances(this.path)
     if (!sweep?.length) return
     const stride = Math.max(1, Math.ceil((sweep.length - 1) / 6))
     for (let index = stride; index < sweep.length; index += stride) {
@@ -176,6 +206,7 @@ export class Marks {
         this.path.add(group)
       })
     }
+    batchLines(this.path)
   }
 
   showContact(point?: Point): void {
@@ -184,6 +215,8 @@ export class Marks {
   }
 
   dispose(): void {
+    clearInstances(this.goals)
+    clearInstances(this.path)
     for (const material of this.glyphs.values()) {
       material.map?.dispose()
       material.dispose()

@@ -172,7 +172,13 @@ def truck(style):
     cab_front = -1.72 if bonnet else -2.63
     cab_back = 0.48 if style == "tow" else -0.12
     roof = 2.70 if style == "day" else 2.91
-    box("Main frame", (1.77, 5.48, 0.37), (0, 0, 0.53), TRIM, 0.10)
+    shell("Tapered main frame", (
+        (nose + 0.01, 0.82, 0.34, 0.72),
+        (nose + 0.26, 0.88, 0.34, 0.72),
+        (0.65, 0.88, 0.34, 0.72),
+        (1.78, 0.70, 0.34, 0.69),
+        (end - 0.03, 0.28, 0.37, 0.63),
+    ), TRIM, 0.065)
     box("Cab lower", (2.24, cab_back - cab_front, 0.83), (0, (cab_front + cab_back) / 2, 1.15), PAINT, 0.22)
     if bonnet:
         box("Power bonnet", (1.78, 1.40, 0.69), (0, -2.00, 1.20), PAINT, 0.15)
@@ -187,7 +193,7 @@ def truck(style):
         box("Mirror arm", (0.34, 0.065, 0.065), (side * (half - 0.12), cab_front + 0.39, 1.89), ALLOY, 0.02)
         box("Mirror", (0.12, 0.19, 0.24), (side * (half - 0.06), cab_front + 0.38, 1.94), TRIM, 0.022)
         box("Headlamp", (0.34, 0.12, 0.23), (side * 0.83, nose + 0.123, 0.98), LAMP, 0.05)
-        box("Tail light", (0.22, 0.065, 0.15), (side * 0.72, end - 0.014, 0.64), RED, 0.032)
+        box("Tail light", (0.16, 0.065, 0.15), (side * 0.17, end - 0.014, 0.60), RED, 0.032)
         box("Fuel tank", (0.36, 1.05, 0.32), (side * half * 0.79, 0.34, 0.62), ALLOY, 0.09)
         wheel(side, -1.65, half, 0.46, 0.27, True)
         wheel(side, 1.71, half, 0.46, 0.29)
@@ -199,21 +205,26 @@ def trailer(style):
     half = width / 2
     height = 2.86
     low = style in {"utility", "slat"}
-    box("Frame", (1.88, length, 0.23), (0, 0, 0.67), TRIM, 0.07)
-    box("Deck", (width, length * 0.955, 0.16), (0, 0, 0.88), ALLOY, 0.045)
+    shell("Tapered trailer frame", (
+        (-length / 2, 0.28, 0.55, 0.78),
+        (-length * 0.35, 0.85, 0.55, 0.78),
+        (length * 0.40, 0.94, 0.55, 0.78),
+        (length / 2, 0.81, 0.55, 0.78),
+    ), TRIM, 0.06)
+    box("Deck", (width, length * 0.90, 0.16), (0, 0.175, 0.88), ALLOY, 0.045)
     if low:
-        box("Covered load", (width * 0.92, length * 0.89, 1.40), (0, 0, 1.67), PAINT, 0.18)
+        box("Covered load", (width * 0.92, length * 0.86, 1.40), (0, 0.13, 1.67), PAINT, 0.18)
         if style == "slat":
             for side in (-1, 1):
                 for row in range(4):
-                    box("Slatted wall", (0.092, 6.93, 0.16), (side * 1.11, 0, 1.05 + row * 0.235), WOOD, 0.02)
+                    box("Slatted wall", (0.092, 6.65, 0.16), (side * 1.11, 0.14, 1.05 + row * 0.235), WOOD, 0.02)
     else:
-        box("Box panels", (width, length * 0.96, height - 0.96), (0, 0, (height + 0.96) / 2), PAINT, 0.10)
-        box("Rolled roof", (width * 0.96, length * 0.937, 0.13), (0, 0, height - 0.05), CREAM if style == "refrigerated" else PAINT, 0.05)
+        box("Box panels", (width, length * 0.912, height - 0.96), (0, 0.17, (height + 0.96) / 2), PAINT, 0.10)
+        box("Rolled roof", (width * 0.96, length * 0.89, 0.13), (0, 0.17, height - 0.05), CREAM if style == "refrigerated" else PAINT, 0.05)
         ribs = 14 if style == "container" else 6 if style in {"panel", "refrigerated"} else 3
         for side in (-1, 1):
             for rib in range(ribs):
-                y = -3.35 + (6.7 / (ribs - 1)) * rib
+                y = -3.15 + (6.5 / (ribs - 1)) * rib
                 box("Panel seam", (0.035, 0.057, 1.62), (side * (half - 0.022), y, 1.91), ALLOY if style == "refrigerated" else PAINT, 0.01)
             box("Reflective side strip", (0.024, 6.42, 0.056), (side * (half - 0.008), 0, 1.03), CREAM, 0.01)
         for x in (-0.62, 0.62):

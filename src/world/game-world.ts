@@ -348,7 +348,19 @@ export class GameWorld {
         const prop = this.prop(scope, obstacle)
         scope.objects.set(obstacle, prop)
       }
-      for (const obstacle of scenario.scenery ?? []) scope.art.decorations.add(scope.objects.get(obstacle)!)
+      for (const obstacle of scenario.scenery ?? []) {
+        scope.art.decorations.add(scope.objects.get(obstacle)!)
+        scope.objects.delete(obstacle)
+      }
+      const relocatable = new Set(scenario.phases.flatMap((stage) => stage.remove ?? []))
+      const field = new Group()
+      root.add(field)
+      for (const obstacle of scenario.obstacles) {
+        if (relocatable.has(obstacle.id)) continue
+        field.add(scope.objects.get(obstacle)!)
+        scope.objects.delete(obstacle)
+      }
+      scope.art.batch(field)
       scope.art.batch(scope.art.surfaces)
       if (treeFile) {
         for (const tree of decorations) {
@@ -402,9 +414,7 @@ export class GameWorld {
       }
       stage.add?.forEach((obstacle) => active.add(obstacle))
     }
-    const decorative = new Set(scope.scenario.scenery ?? [])
     for (const [obstacle, group] of scope.objects) {
-      if (decorative.has(obstacle)) continue
       if (active.has(obstacle)) scope.root.add(group)
       else group.removeFromParent()
     }

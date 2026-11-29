@@ -20,14 +20,14 @@ export interface Palette {
 }
 
 export const palettes: Record<Theme, Palette> = {
-  coast: { surround: '#31505c', ground: '#697b7a', shoulder: '#bcb19c', plinth: '#2e4142', trim: '#607f81', roof: '#9e6e56', plants: '#5b6d4a', light: '#fff2ce', sky: '#d2e7eb', sun: 2.6 },
-  market: { surround: '#515349', ground: '#737b72', shoulder: '#b09a7f', plinth: '#363c34', trim: '#9c715a', roof: '#8a5b4c', plants: '#657247', light: '#ffe3b5', sky: '#cfdbd0', sun: 2.5 },
-  city: { surround: '#394950', ground: '#626f73', shoulder: '#9fa39a', plinth: '#303a3f', trim: '#698689', roof: '#686f76', plants: '#577050', light: '#ffe9c5', sky: '#dce8ed', sun: 2.55 },
-  garden: { surround: '#394d40', ground: '#74796d', shoulder: '#b2a389', plinth: '#363e35', trim: '#747d54', roof: '#987c5f', plants: '#60794c', light: '#fff0c7', sky: '#d9e4ce', sun: 2.55 },
-  industry: { surround: '#435158', ground: '#687576', shoulder: '#a3a299', plinth: '#313f42', trim: '#737e79', roof: '#6d827b', plants: '#646c47', light: '#ffe8c3', sky: '#d4e1e8', sun: 2.5 },
-  night: { surround: '#272d40', ground: '#566072', shoulder: '#848895', plinth: '#303648', trim: '#7f798c', roof: '#5a5f77', plants: '#515f5f', light: '#ffd6a0', sky: '#a6bbf0', sun: 2.0 },
-  alpine: { surround: '#475c59', ground: '#697771', shoulder: '#b5ad97', plinth: '#32463f', trim: '#6b796a', roof: '#7e6c60', plants: '#4b684d', light: '#fff4d3', sky: '#d7e9eb', sun: 2.6 },
-  garage: { surround: '#344650', ground: '#788488', shoulder: '#a2b0b0', plinth: '#2d3d43', trim: '#6a8b92', roof: '#71858a', plants: '#5e7666', light: '#dfedff', sky: '#cbdee8', sun: 2.3 },
+  coast: { surround: '#234553', ground: '#52747e', shoulder: '#cbb49b', plinth: '#294552', trim: '#528d88', roof: '#a85843', plants: '#58754b', light: '#fff2cd', sky: '#d9f0f1', sun: 2.8 },
+  market: { surround: '#4a4640', ground: '#526a70', shoulder: '#cba889', plinth: '#3d3e3a', trim: '#aa785d', roof: '#a55343', plants: '#708344', light: '#ffe0a8', sky: '#d8e4df', sun: 2.65 },
+  city: { surround: '#273f48', ground: '#425f6e', shoulder: '#b6b5a5', plinth: '#293b46', trim: '#638e90', roof: '#4b626f', plants: '#5a824b', light: '#ffe4bf', sky: '#dbeaf6', sun: 2.7 },
+  garden: { surround: '#284840', ground: '#5b706b', shoulder: '#c4aa8b', plinth: '#324237', trim: '#7c9461', roof: '#9e7550', plants: '#628c4b', light: '#fff0c1', sky: '#e1eccf', sun: 2.7 },
+  industry: { surround: '#334956', ground: '#516e78', shoulder: '#adb3ad', plinth: '#2b4350', trim: '#65968d', roof: '#648878', plants: '#66784e', light: '#ffe7b8', sky: '#d9ebf1', sun: 2.65 },
+  night: { surround: '#222a45', ground: '#435b77', shoulder: '#8d91a4', plinth: '#30354a', trim: '#9181a0', roof: '#645c79', plants: '#4d6765', light: '#ffcd91', sky: '#abbff8', sun: 2.1 },
+  alpine: { surround: '#325450', ground: '#526b6b', shoulder: '#c1b696', plinth: '#2a4844', trim: '#78956e', roof: '#936847', plants: '#4c8158', light: '#fff4ca', sky: '#dcf2f6', sun: 2.7 },
+  garage: { surround: '#2d4553', ground: '#657d8a', shoulder: '#aab7bc', plinth: '#2e4653', trim: '#5697a0', roof: '#6d8f9c', plants: '#5d826c', light: '#deeaff', sky: '#deebf5', sun: 2.4 },
 }
 
 const solidBox = new BoxGeometry(1, 1, 1)
@@ -183,19 +183,21 @@ export class SceneArt {
     if (theme === 'coast') this.harbor(dressing, width, length)
     if (theme === 'garage' || theme === 'industry') this.perimeterBarrier(dressing, width, length)
     if (theme === 'garden' || theme === 'alpine') this.gardenEdge(dressing, width, length)
+    this.streetDetails(dressing, width, length)
     this.addLamps(dressing, width, length)
   }
 
   private harbor(parent: Group, width: number, length: number): void {
     const pier = this.surface('#7e6f5b')
     const water = this.surface('#3f6e75', 0.54)
-    this.box(parent, -width / 2 - 4.1, -0.235, 0, 2.3, 0.11, length + 6.1, water, false)
+    this.box(parent, -width / 2 - 4.0, -0.071, 0, 2.18, 0.11, length + 6.1, water, false)
     this.box(parent, -width / 2 - 2.87, -0.025, 0, 0.32, 0.14, length + 6.15, pier, false)
     for (let z = -length / 2 - 2; z < length / 2 + 2; z += 2.65) {
       this.post(parent, -width / 2 - 2.90, z, 0.19, 0.61, pier)
       if (this.random() > 0.26) {
         const wave = this.flat('#a9c3b9', 0.28)
-        this.ground(parent, -width / 2 - 4 - this.random() * 0.46, -0.161, z, 0.035, 0.47 + this.random() * 0.62, wave)
+        const ripple = this.ground(parent, -width / 2 - 3.56 - this.random() * 1.25, -0.010, z, 0.035, 0.47 + this.random() * 0.62, wave)
+        ripple.name = 'Batchable ground marks'
       }
     }
   }
@@ -216,6 +218,39 @@ export class SceneArt {
     for (const side of [-1, 1]) {
       this.box(parent, side * (width / 2 + 2.3), 0.16, -length / 7, 1.45, 0.39, length * 0.52, turf)
       this.box(parent, side * (width / 2 + 1.56), 0.12, -length / 7, 0.25, 0.31, length * 0.52, stone)
+    }
+  }
+
+  private streetDetails(parent: Group, width: number, length: number): void {
+    const theme = this.scenario.theme
+    const trim = this.surface(this.palette.trim)
+    const timber = this.surface('#a27858')
+    const bronze = this.surface('#675c4a')
+    const clay = this.surface('#a76b51')
+    const ivory = this.surface('#d6c3a0')
+    const leaf = this.surface(this.palette.plants)
+    const seam = this.flat('#233c43', 0.19)
+    const utility = theme === 'industry' || theme === 'garage'
+    for (const side of [-1, 1]) {
+      const x = side * (width / 2 + 1.27)
+      for (const z of [-length * 0.27, length * 0.16]) {
+        const drainX = side * (width / 2 - 0.27)
+        for (let rib = 0; rib < 5; rib++) {
+          const drain = this.ground(parent, drainX, 0.014, z - 0.15 + rib * 0.075, 0.25, 0.024, seam)
+          drain.name = 'Batchable ground marks'
+        }
+        if (utility) {
+          for (let strip = -1; strip <= 1; strip++) this.box(parent, x + strip * 0.28, 0.045, z, 0.21, 0.12, 1.12, timber)
+          this.box(parent, x, 0.29, z, 0.75, 0.44, 0.99, trim)
+          this.box(parent, x, 0.52, z, 0.77, 0.04, 1.02, ivory)
+        } else {
+          this.box(parent, x, 0.16, z - 0.8, 0.56, 0.37, 0.69, clay)
+          this.box(parent, x, 0.37, z - 0.8, 0.50, 0.16, 0.59, leaf)
+          this.box(parent, x, 0.28, z + 0.35, 0.55, 0.095, 1.22, timber)
+          this.box(parent, x + side * 0.24, 0.47, z + 0.35, 0.083, 0.31, 1.22, timber)
+          for (const end of [-0.42, 0.42]) this.box(parent, x, 0.11, z + 0.35 + end, 0.26, 0.25, 0.12, bronze)
+        }
+      }
     }
   }
 
@@ -451,7 +486,8 @@ export class SceneArt {
     const meshes: Mesh[] = []
     const batches = new Map<string, Mesh[]>()
     group.traverse((object) => {
-      if (!(object instanceof Mesh) || Array.isArray(object.material) || object.material.transparent) return
+      if (!(object instanceof Mesh) || Array.isArray(object.material)) return
+      if (object.material.transparent && object.name !== 'Batchable ground marks') return
       const attributes = Object.keys(object.geometry.attributes).sort().join(',')
       const id = `${object.material.uuid}:${object.castShadow}:${object.receiveShadow}:${!!object.geometry.index}:${attributes}`
       if (!batches.has(id)) batches.set(id, [])
