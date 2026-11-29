@@ -115,7 +115,7 @@ export class GameSession {
       vehicleMarker: get('#vehicle-marker'),
     }
     this.world = new GameWorld(get('#world'))
-    this.world.setQuality(this.quality)
+    this.world.setQuality(this.quality, false)
     this.refreshSettings(settings)
     this.measureViewport()
   }
@@ -148,7 +148,7 @@ export class GameSession {
     this.invalidate()
     if (graphicsChanged) {
       this.quality = this.initialQuality()
-      this.world.setQuality(this.quality)
+      this.world.setQuality(this.quality, false)
       this.perfElapsed = 0
       this.perfFrames = 0
       this.perfWindows = 0
@@ -532,7 +532,8 @@ export class GameSession {
     this.perfFrames = 0
     if (this.perfWindows < 2) return
     this.quality = 'low'
-    this.world.setQuality('low')
+    this.world.setQuality('low', false)
+    this.invalidate()
   }
 
   private draw(now: number): void {
