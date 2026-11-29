@@ -579,7 +579,7 @@ function activate(action: string, key = ''): void {
 app.addEventListener('click', event => {
   const node = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]')
   if (!node) return
-  audio.unlock()
+  if (event.isTrusted) audio.unlock()
   audio.play('click')
   activate(node.dataset.action!, node.dataset.key)
 })
@@ -622,6 +622,7 @@ function updateSetting(event: Event): void {
   }
   storageAvailable = saveSettings(save, patch)
   applySettings()
+  if (event.isTrusted && (name === 'mute' || (node instanceof HTMLInputElement && node.type === 'range'))) audio.unlock()
 }
 
 dialog.addEventListener('input', event => {

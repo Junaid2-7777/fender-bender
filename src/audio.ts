@@ -42,12 +42,14 @@ export class GameAudio {
   constructor(private settings: Settings) {}
 
   unlock(): void {
-    if (document.hidden) return
+    const { mute, music, effects, ui } = this.settings
+    if (document.hidden || mute || !(music || effects || ui) || typeof AudioContext !== 'function') return
     try {
       if (!this.context) this.createGraph()
       if (this.context && this.context.state !== 'running' && this.context.state !== 'closed') {
         void this.context.resume().catch(() => {})
       }
+      this.updateScoreSchedule()
     } catch {
       // Audio availability is independent of driving.
     }
@@ -60,6 +62,7 @@ export class GameAudio {
     this.music?.gain.setTargetAtTime(settings.music * (this.driving ? .72 : 1), at, .12)
     this.effects?.gain.setTargetAtTime(settings.effects, at, .03)
     this.ui?.gain.setTargetAtTime(settings.ui, at, .03)
+    this.updateScoreSchedule()
   }
 
   drive(speed: number, enabled: boolean, mode?: VehicleClass): void {
@@ -169,18 +172,27 @@ export class GameAudio {
       seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
       samples[index] = (seed / 4294967296) * 2 - 1
     }
-    window.clearInterval(this.pulse)
-    this.pulse = window.setInterval(() => this.scheduleScore(), 95)
+    context.addEventListener('statechange', () => this.updateScoreSchedule())
     document.addEventListener('visibilitychange', () => {
       this.updateOutput(context.currentTime)
-      if (document.hidden) this.nextBeat = undefined
+      this.updateScoreSchedule()
     })
+  }
+
+  private updateScoreSchedule(): void {
+    if (this.context?.state === 'running' && this.music && !this.settings.mute && this.settings.music && !document.hidden) {
+      this.pulse ??= window.setInterval(() => this.scheduleScore(), 95)
+    } else {
+      if (this.pulse !== undefined) window.clearInterval(this.pulse)
+      this.pulse = undefined
+      this.nextBeat = undefined
+    }
   }
 
   private scheduleScore(): void {
     const { context, music } = this
     if (!context || !music || context.state !== 'running' || this.settings.mute || !this.settings.music || document.hidden) {
-      this.nextBeat = undefined
+      this.updateScoreSchedule()
       return
     }
     const now = context.currentTime
