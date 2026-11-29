@@ -194,6 +194,11 @@ export class GameSession {
     })
   }
 
+  refreshDock(): void {
+    this.measureReplayInset()
+    if (this.state === 'results' && this.viewportHeight <= 420) this.invalidate()
+  }
+
   start(): void {
     if (!this.ready || this.viewport || this.state === 'restoring') return
     if (this.world.contextLost) {

@@ -47,6 +47,7 @@ let pressedDialogButton: HTMLButtonElement | null = null
 
 const touch = matchMedia('(any-pointer: coarse)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+new ResizeObserver(() => game?.refreshDock()).observe(dialog, { box: 'border-box' })
 
 function sessionSettings(): Settings {
   return { ...save.settings, reducedMotion: save.settings.reducedMotion || reducedMotion.matches }
