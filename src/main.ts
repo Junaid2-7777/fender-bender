@@ -442,8 +442,7 @@ async function fullscreen(landscape: boolean): Promise<void> {
   } catch {
     // Keep the rotate prompt and options available when the browser refuses.
   }
-  if (overlay === 'options') showOptions()
-  else if (overlay === 'viewport') checkPendingViewport(true)
+  if (overlay === 'viewport') checkPendingViewport(true)
 }
 
 function updateReplay(playback: ReplayPlayback): void {
@@ -663,7 +662,11 @@ touch.addEventListener('change', applySettings)
 reducedMotion.addEventListener('change', applySettings)
 window.addEventListener('resize', () => checkPendingViewport())
 window.visualViewport?.addEventListener('resize', () => checkPendingViewport())
-document.addEventListener('fullscreenchange', () => checkPendingViewport(true))
+document.addEventListener('fullscreenchange', () => {
+  checkPendingViewport(true)
+  const toggle = overlay === 'options' ? dialog.querySelector<HTMLButtonElement>('[data-action="fullscreen"]') : null
+  if (toggle) toggle.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'
+})
 window.addEventListener('pagehide', () => {
   if (loadAttempt && currentMeta) renderGarage('', currentMeta.id)
   else if (pendingJob) closeDialog(false)
