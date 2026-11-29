@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Graphics, Obstacle, Point, Pose, Rectangle, Scenario } from '../scenario-types'
 import { vehicleFootprints } from '../simulation'
 import { Marks } from './marks'
-import { inZone, SceneArt } from './scene-art'
+import { cameraOffset, inZone, SceneArt, sunOffset } from './scene-art'
 
 export interface WorldSnapshot {
   pose: Pose
@@ -53,7 +53,7 @@ interface SceneScope {
   phase: number
 }
 
-const orbit = new Vector3(0.25, 0.91, -0.33).normalize()
+const orbit = new Vector3(cameraOffset.x, cameraOffset.y, cameraOffset.z).normalize()
 const defaultCameraCenter = new Vector3()
 const modelKinds = {
   car: ['hatch', 'liftback', 'sedan', 'coupe', 'wagon', 'van', 'sport', 'kei'],
@@ -117,7 +117,7 @@ export class GameWorld {
   private readonly renderer: WebGLRenderer
   private readonly scene = new Scene()
   private readonly camera = new OrthographicCamera(-10, 10, 10, -10, 0.1, 180)
-  private readonly fill = new HemisphereLight('#dce8e7', '#82735a', 1.85)
+  private readonly fill = new HemisphereLight('#dce8e7', '#685e59', 1.64)
   private readonly sun = new DirectionalLight('#fff1d0', 2.4)
   private readonly loader = new GLTFLoader()
   private readonly resizeObserver: ResizeObserver
@@ -135,7 +135,7 @@ export class GameWorld {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false })
     this.renderer.outputColorSpace = SRGBColorSpace
     this.renderer.toneMapping = NeutralToneMapping
-    this.renderer.toneMappingExposure = 0.95
+    this.renderer.toneMappingExposure = 1.03
     this.renderer.shadowMap.type = PCFShadowMap
     this.canvas = this.renderer.domElement
     this.canvas.className = 'world-canvas'
@@ -179,7 +179,7 @@ export class GameWorld {
     this.sun.castShadow = needsShadow
     this.renderer.shadowMap.enabled = needsShadow
     this.contactShadow.opacity = needsShadow ? 0.38 : 0.79
-    if (this.scope) this.scope.art.decorations.visible = true
+    if (this.scope) this.scope.art.lowShadows.visible = !needsShadow
     if (redraw) this.draw()
   }
 
@@ -292,7 +292,7 @@ export class GameWorld {
     this.fill.color.set(palette.sky)
     this.sun.color.set(palette.light)
     this.sun.intensity = palette.sun
-    this.sun.position.set(bounds.x - 10, 26, bounds.z - 6)
+    this.sun.position.set(bounds.x + sunOffset.x, sunOffset.y, bounds.z + sunOffset.z)
     this.sun.target.position.set(bounds.x, 0, bounds.z)
     this.sun.target.updateMatrixWorld()
     const span = Math.max(bounds.width, bounds.length) * 0.71 + 4.3
@@ -302,8 +302,10 @@ export class GameWorld {
     shadowCamera.near = 0.25
     shadowCamera.far = 75
     shadowCamera.updateProjectionMatrix()
-    this.sun.shadow.bias = -0.0002
-    this.sun.shadow.normalBias = 0.028
+    this.sun.shadow.bias = -0.00033
+    this.sun.shadow.normalBias = 0.043
+    this.sun.shadow.radius = 2.6
+    this.sun.shadow.intensity = 0.84
   }
 
   async load(scenario: Scenario, options: WorldLoadOptions = {}): Promise<void> {
@@ -391,6 +393,7 @@ export class GameWorld {
       root.add(scope.marks.model)
       this.scene.add(root)
       this.fitLight(scope)
+      this.setQuality(this.quality, false)
       this.frameCamera()
       this.render({ pose: scenario.spawn, step: 0, phase: 0 })
       report(1)

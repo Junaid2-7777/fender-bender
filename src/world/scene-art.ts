@@ -1,7 +1,7 @@
 import {
-  BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, ExtrudeGeometry, Group, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, Shape, SphereGeometry, SRGBColorSpace,
-  type Material, type Object3D,
+  BoxGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, ExtrudeGeometry, Group,
+  IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape,
+  SphereGeometry, SRGBColorSpace, type Material, type Object3D,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Obstacle, Rectangle, Scenario, Theme } from '../scenario-types'
@@ -20,14 +20,37 @@ export interface Palette {
 }
 
 export const palettes: Record<Theme, Palette> = {
-  coast: { surround: '#234553', ground: '#52747e', shoulder: '#cbb49b', plinth: '#294552', trim: '#528d88', roof: '#a85843', plants: '#58754b', light: '#fff2cd', sky: '#d9f0f1', sun: 2.8 },
-  market: { surround: '#4a4640', ground: '#526a70', shoulder: '#cba889', plinth: '#3d3e3a', trim: '#aa785d', roof: '#a55343', plants: '#708344', light: '#ffe0a8', sky: '#d8e4df', sun: 2.65 },
-  city: { surround: '#273f48', ground: '#425f6e', shoulder: '#b6b5a5', plinth: '#293b46', trim: '#638e90', roof: '#4b626f', plants: '#5a824b', light: '#ffe4bf', sky: '#dbeaf6', sun: 2.7 },
-  garden: { surround: '#284840', ground: '#5b706b', shoulder: '#c4aa8b', plinth: '#324237', trim: '#7c9461', roof: '#9e7550', plants: '#628c4b', light: '#fff0c1', sky: '#e1eccf', sun: 2.7 },
-  industry: { surround: '#334956', ground: '#516e78', shoulder: '#adb3ad', plinth: '#2b4350', trim: '#65968d', roof: '#648878', plants: '#66784e', light: '#ffe7b8', sky: '#d9ebf1', sun: 2.65 },
-  night: { surround: '#222a45', ground: '#435b77', shoulder: '#8d91a4', plinth: '#30354a', trim: '#9181a0', roof: '#645c79', plants: '#4d6765', light: '#ffcd91', sky: '#abbff8', sun: 2.1 },
-  alpine: { surround: '#325450', ground: '#526b6b', shoulder: '#c1b696', plinth: '#2a4844', trim: '#78956e', roof: '#936847', plants: '#4c8158', light: '#fff4ca', sky: '#dcf2f6', sun: 2.7 },
-  garage: { surround: '#2d4553', ground: '#657d8a', shoulder: '#aab7bc', plinth: '#2e4653', trim: '#5697a0', roof: '#6d8f9c', plants: '#5d826c', light: '#deeaff', sky: '#deebf5', sun: 2.4 },
+  coast: { surround: '#17303e', ground: '#344f59', shoulder: '#b9aa91', plinth: '#243c46', trim: '#648581', roof: '#455e64', plants: '#546b53', light: '#fff0d3', sky: '#d6e8f1', sun: 2.55 },
+  market: { surround: '#222e36', ground: '#394e57', shoulder: '#c3aa8b', plinth: '#344047', trim: '#a08064', roof: '#815b4c', plants: '#627456', light: '#ffe4b7', sky: '#d3e1e8', sun: 2.65 },
+  city: { surround: '#192c37', ground: '#2f4552', shoulder: '#b7b3a7', plinth: '#2b3e49', trim: '#6a8486', roof: '#40525d', plants: '#596f57', light: '#ffe9d1', sky: '#cfdfec', sun: 2.55 },
+  garden: { surround: '#1d332f', ground: '#3c5152', shoulder: '#b9ae92', plinth: '#34463b', trim: '#718168', roof: '#5c6958', plants: '#626f4f', light: '#ffedcb', sky: '#dce9d8', sun: 2.6 },
+  industry: { surround: '#192e39', ground: '#354d58', shoulder: '#abaea7', plinth: '#283f48', trim: '#6a8983', roof: '#4e6870', plants: '#59694e', light: '#ffe8c9', sky: '#d4e6ee', sun: 2.45 },
+  night: { surround: '#192638', ground: '#293b52', shoulder: '#848999', plinth: '#333c52', trim: '#817c90', roof: '#474e65', plants: '#4b6260', light: '#ffcb8c', sky: '#b6cafa', sun: 2.05 },
+  alpine: { surround: '#253b3e', ground: '#354d54', shoulder: '#b8b8aa', plinth: '#30464a', trim: '#768a80', roof: '#596263', plants: '#516f53', light: '#fff0d8', sky: '#dceaf5', sun: 2.52 },
+  garage: { surround: '#1a2e38', ground: '#405764', shoulder: '#a9b2b5', plinth: '#2e4552', trim: '#62858d', roof: '#58737c', plants: '#586d5f', light: '#e8effa', sky: '#d3e3f4', sun: 2.35 },
+}
+
+export const cameraOffset = { x: 0.29, y: 0.87, z: -0.40 }
+export const sunOffset = { x: -15, y: 20, z: -11 }
+
+type Landmark = 'street' | 'shop' | 'glasshouse' | 'lodge' | 'observatory' | 'stands' | 'civic' | 'shed' | 'deck' | 'studio'
+
+const landmarks: [RegExp, Landmark][] = [
+  [/observatory/, 'observatory'],
+  [/stadium|stands/, 'stands'],
+  [/greenhouse|nursery/, 'glasshouse'],
+  [/winter lodge|cliff hotel|mountain utility/, 'lodge'],
+  [/museum|library|clinic|center|civic|hall/, 'civic'],
+  [/row houses|courtyard|promenade|square/, 'street'],
+  [/station garage|parking deck|level b2|training pad/, 'deck'],
+  [/film|cinema|theater|arcade|rehearsal|backstage/, 'studio'],
+  [/cold store|printworks|depot|shed|dispatch|warehouse|storage|logistics|freight/, 'shed'],
+  [/bakery|market|stand|café|bookshop|flower/, 'shop'],
+]
+
+const themeLandmarks: Record<Theme, Landmark> = {
+  coast: 'shed', market: 'shop', city: 'street', garden: 'glasshouse',
+  industry: 'shed', night: 'studio', alpine: 'lodge', garage: 'deck',
 }
 
 const solidBox = new BoxGeometry(1, 1, 1)
@@ -36,6 +59,7 @@ const capCylinder = new CylinderGeometry(0.5, 0.5, 1, 10)
 const coneGeometry = new CylinderGeometry(0.06, 0.5, 1, 12)
 const roundGlow = new CircleGeometry(1, 40)
 const dome = new SphereGeometry(1, 24, 7, 0, Math.PI * 2, 0, Math.PI / 2)
+const shrub = new IcosahedronGeometry(1, 1)
 const signGeometry = new PlaneGeometry(1, 1)
 const roofProfile = new Shape()
 roofProfile.moveTo(-0.5, 0)
@@ -60,22 +84,40 @@ export function inZone(zone: Rectangle): Group {
   return group
 }
 
-function groundGrain(color: string, seed: number, width: number, length: number): CanvasTexture {
+function groundGrain(color: string, seed: number, wet: boolean): CanvasTexture {
   const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 256
+  const size = 512
+  canvas.width = canvas.height = size
   const context = canvas.getContext('2d')!
   context.fillStyle = color
-  context.fillRect(0, 0, 256, 256)
+  context.fillRect(0, 0, size, size)
   const random = seededRandom(seed)
-  for (let index = 0; index < 6100; index++) {
-    context.fillStyle = random() < 0.46 ? `rgba(29,36,34,${0.025 + random() * 0.075})` : `rgba(243,242,223,${0.02 + random() * 0.075})`
-    context.fillRect(random() * 256, random() * 256, random() * 2.5 + 0.45, random() * 2.1 + 0.35)
+  for (let index = 0; index < 34; index++) {
+    const x = random() * size
+    const y = random() * size
+    const radius = 18 + random() * 83
+    const tint = context.createRadialGradient(x, y, 0, x, y, radius)
+    tint.addColorStop(0, random() < 0.52 ? '#13252e16' : '#b0bbb50c')
+    tint.addColorStop(1, '#00000000')
+    context.fillStyle = tint
+    context.fillRect(x - radius, y - radius, radius * 2, radius * 2)
+  }
+  for (let index = 0; index < 13200; index++) {
+    context.fillStyle = random() < 0.51 ? '#15242c28' : '#d9d2ae12'
+    context.fillRect(random() * size, random() * size, 0.35 + random() * 1.25, 0.4 + random() * 1.2)
+  }
+  if (wet) {
+    for (const [x, y] of [[size * 0.12, size * 0.38], [size * 0.78, size * 0.66], [size * 0.92, size * 0.24]]) {
+      const puddle = context.createRadialGradient(x, y, 0, x, y, 84)
+      puddle.addColorStop(0, '#b9d4dc31')
+      puddle.addColorStop(0.67, '#9eb6c01c')
+      puddle.addColorStop(1, '#bed5d200')
+      context.fillStyle = puddle
+      context.fillRect(x - 84, y - 84, 168, 168)
+    }
   }
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
-  map.wrapS = map.wrapT = RepeatWrapping
-  map.repeat.set(width / 5, length / 5)
   return map
 }
 
@@ -83,9 +125,11 @@ export class SceneArt {
   readonly palette: Palette
   readonly decorations = new Group()
   readonly surfaces = new Group()
+  readonly lowShadows = new Group()
   private readonly materials = new Map<string, Material>()
   private readonly owned = new Set<CanvasTexture>()
   private readonly random: () => number
+  private readonly landmark?: Obstacle
 
   constructor(readonly scenario: Scenario, readonly root: Group) {
     const original = palettes[scenario.theme]
@@ -94,7 +138,10 @@ export class SceneArt {
       ground: `#${new Color(original.ground).multiplyScalar(0.94 + (scenario.seed % 13) * 0.009).getHexString()}`,
     }
     this.random = seededRandom(scenario.seed)
-    root.add(this.surfaces, this.decorations)
+    const backdrop = (scenario.scenery ?? []).filter((obstacle) => obstacle.style === 'building' && obstacle.solid === false)
+    const cameraDistance = (item: Obstacle) => item.x * cameraOffset.x + item.z * cameraOffset.z
+    this.landmark = backdrop.reduce<Obstacle | undefined>((far, item) => !far || cameraDistance(item) < cameraDistance(far) ? item : far, undefined)
+    root.add(this.surfaces, this.decorations, this.lowShadows)
   }
 
   surface(color: string, roughness = 0.85): Material {
@@ -146,9 +193,10 @@ export class SceneArt {
   }
 
   private styleGround(parent: Group, width: number, length: number): void {
-    const map = groundGrain(this.palette.ground, this.scenario.seed, width, length)
+    const wet = /rain|wash|canal|marina/i.test(this.scenario.place)
+    const map = groundGrain(this.palette.ground, this.scenario.seed, wet)
     this.owned.add(map)
-    const pavement = new MeshStandardMaterial({ map, roughness: 0.95 })
+    const pavement = new MeshStandardMaterial({ map, roughness: wet ? 0.72 : 0.94 })
     this.materials.set('pavement', pavement)
     const ground = new Mesh(new PlaneGeometry(width, length), pavement)
     ground.rotation.x = -Math.PI / 2
@@ -156,31 +204,78 @@ export class SceneArt {
     parent.add(ground)
   }
 
+  private softShade(name: string, alpha: string, blur: number): Material {
+    const cached = this.materials.get(name)
+    if (cached) return cached
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 128
+    const context = canvas.getContext('2d')!
+    context.fillStyle = alpha
+    context.filter = `blur(${blur}px)`
+    context.beginPath()
+    context.roundRect(14, 13, 99, 99, 8)
+    context.fill()
+    const map = new CanvasTexture(canvas)
+    map.colorSpace = SRGBColorSpace
+    this.owned.add(map)
+    const material = new MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false })
+    this.materials.set(name, material)
+    return material
+  }
+
+  private plinthShadow(stage: Group, width: number, length: number): void {
+    const backdrop = new Mesh(signGeometry, this.softShade('plinth shadow', '#0710189c', 7))
+    backdrop.rotation.x = -Math.PI / 2
+    backdrop.position.set(0.56, -1.71, 0.90)
+    backdrop.scale.set(width + 9, length + 9, 1)
+    stage.add(backdrop)
+  }
+
+  private fallbackShadow(obstacle: Obstacle, height: number): void {
+    const spread = height * 0.59
+    const shadow = new Mesh(signGeometry, this.softShade('building shadow', '#12222b64', 8))
+    const point = inZone(obstacle)
+    point.position.x -= sunOffset.x / sunOffset.y * spread
+    point.position.z -= sunOffset.z / sunOffset.y * spread
+    shadow.rotation.x = -Math.PI / 2
+    shadow.position.y = 0.006
+    shadow.scale.set(obstacle.width * 1.32 + spread, obstacle.length * 1.29 + spread, 1)
+    point.add(shadow)
+    this.lowShadows.add(point)
+  }
+
   buildStage(): void {
     const { bounds, theme } = this.scenario
     const { width, length } = bounds
     const stage = inZone(bounds)
     this.surfaces.add(stage)
-    const extra = theme === 'coast' ? 10 : 7
-    this.box(stage, 0, -0.98, 0, width + extra + 0.75, 1.15, length + 7.15, this.surface(this.palette.plinth), false)
-    this.box(stage, 0, -0.41, 0, width + extra, 0.76, length + 6.4, this.surface(this.palette.shoulder), false)
+    const coastal = theme === 'coast'
+    const extra = coastal ? 10 : 7.9
+    const deckOffset = coastal ? -1.75 : 0
+    const cement = this.surface(this.palette.shoulder)
+    const edge = this.surface('#798788')
+    const topSoil = this.surface(new Color(this.palette.shoulder).lerp(new Color(this.palette.plinth), 0.52).getStyle())
+    this.plinthShadow(stage, width + extra, length + 6.1)
+    this.box(stage, deckOffset, -1.08, 0, width + extra + 0.6, 0.87, length + 6.75, this.surface(this.palette.plinth), false)
+    this.box(stage, deckOffset, -0.38, 0, width + extra, 0.69, length + 6.1, topSoil, false)
     this.styleGround(stage, width + 0.22, length + 0.22)
     this.box(stage, 0, -0.185, 0, width + 0.07, 0.30, length + 0.07, this.surface(this.palette.ground), false)
-    const edge = this.surface(this.palette.trim)
-    const edgePaint = this.flat('#d5d1b3', 0.78)
+    const edgePaint = this.flat('#d9c88f', 0.43)
     for (const side of [-1, 1]) {
-      this.box(stage, side * (width / 2 + 0.27), -0.045, 0, 0.43, 0.20, length + 0.38, edge, false)
-      this.box(stage, 0, -0.045, side * (length / 2 + 0.27), width + 0.07, 0.20, 0.43, edge, false)
-      this.ground(stage, side * (width / 2 - 0.09), 0.010, 0, 0.10, length - 0.12, edgePaint)
-      this.ground(stage, 0, 0.010, side * (length / 2 - 0.09), width - 0.12, 0.10, edgePaint)
+      this.box(stage, side * (width / 2 + 1.23), -0.013, 0, 2.17, 0.039, length + 3.3, cement, false)
+      this.box(stage, 0, -0.017, side * (length / 2 + 0.66), width + 0.06, 0.033, 1.24, cement, false)
+      this.box(stage, side * (width / 2 + 0.17), 0.025, 0, 0.26, 0.096, length + 0.4, edge, false)
+      this.box(stage, 0, 0.025, side * (length / 2 + 0.17), width + 0.08, 0.096, 0.26, edge, false)
+      this.ground(stage, side * (width / 2 - 0.09), 0.010, 0, 0.068, length - 0.12, edgePaint)
+      this.ground(stage, 0, 0.010, side * (length / 2 - 0.09), width - 0.12, 0.068, edgePaint)
     }
     const dressing = inZone(bounds)
     this.decorations.add(dressing)
-    const seams = this.surface(new Color(this.palette.shoulder).multiplyScalar(0.75).getStyle())
-    for (let z = -length / 2 - 2.2; z < length / 2 + 3; z += 2.12) {
-      for (const side of [-1, 1]) this.box(dressing, side * (width / 2 + 1.75), -0.023, z, 2.76, 0.012, 0.035, seams, false)
+    const seams = this.surface(new Color(this.palette.shoulder).multiplyScalar(0.60).getStyle())
+    for (let z = -length / 2 - 1.44; z < length / 2 + 1.45; z += 1.85) {
+      for (const side of [-1, 1]) this.ground(dressing, side * (width / 2 + 1.26), 0.009, z, 1.95, 0.026, seams)
     }
-    if (theme === 'coast') this.harbor(dressing, width, length)
+    if (coastal) this.harbor(dressing, width, length)
     if (theme === 'garage' || theme === 'industry') this.perimeterBarrier(dressing, width, length)
     if (theme === 'garden' || theme === 'alpine') this.gardenEdge(dressing, width, length)
     this.streetDetails(dressing, width, length)
@@ -188,17 +283,31 @@ export class SceneArt {
   }
 
   private harbor(parent: Group, width: number, length: number): void {
-    const pier = this.surface('#7e6f5b')
-    const water = this.surface('#3f6e75', 0.54)
-    this.box(parent, -width / 2 - 4.0, -0.071, 0, 2.18, 0.11, length + 6.1, water, false)
-    this.box(parent, -width / 2 - 2.87, -0.025, 0, 0.32, 0.14, length + 6.15, pier, false)
+    const pier = this.surface('#91735c')
+    const water = this.surface('#396f78', 0.50)
+    const coping = this.surface('#aaa08a')
+    this.box(parent, -width / 2 - 4.61, -0.066, 0, 4.2, 0.11, length + 6.03, water, false)
+    this.box(parent, -width / 2 - 2.43, -0.055, 0, 0.28, 0.26, length + 5.84, coping, false)
+    this.box(parent, -width / 2 - 3.09, 0.055, length * 0.27, 1.69, 0.16, Math.min(length * 0.26, 6.90), pier)
+    const trim = this.surface('#525e58', 0.72)
     for (let z = -length / 2 - 2; z < length / 2 + 2; z += 2.65) {
-      this.post(parent, -width / 2 - 2.90, z, 0.19, 0.61, pier)
+      const x = -width / 2 - 2.42
+      this.post(parent, x, z, 0.13, 0.48, trim)
+      this.box(parent, x, 0.40, z, 0.23, 0.063, 0.13, trim, false)
       if (this.random() > 0.26) {
-        const wave = this.flat('#a9c3b9', 0.28)
-        const ripple = this.ground(parent, -width / 2 - 3.56 - this.random() * 1.25, -0.010, z, 0.035, 0.47 + this.random() * 0.62, wave)
+        const wave = this.flat('#a4bdba', 0.28)
+        const ripple = this.ground(parent, -width / 2 - 2.78 - this.random() * 3.72, -0.009, z, 0.027, 0.41 + this.random() * 1.44, wave)
         ripple.name = 'Batchable ground marks'
       }
+    }
+    if (/ferry|dispatch|fleet/i.test(this.scenario.place)) {
+      const x = -width / 2 - 5.16
+      const z = length * 0.23
+      const gantry = this.surface('#a88a5e', 0.76)
+      for (const end of [-1, 1]) this.box(parent, x, 1.31, z + end * 1.23, 0.23, 2.61, 0.23, gantry)
+      this.box(parent, x, 2.64, z, 0.24, 0.26, 2.88, gantry)
+      this.box(parent, x + 0.81, 2.71, z, 1.77, 0.19, 0.24, gantry)
+      this.box(parent, x + 1.59, 2.11, z, 0.048, 1.06, 0.047, trim)
     }
   }
 
@@ -213,11 +322,25 @@ export class SceneArt {
   }
 
   private gardenEdge(parent: Group, width: number, length: number): void {
-    const turf = this.surface(this.palette.plants)
-    const stone = this.surface(this.palette.trim)
-    for (const side of [-1, 1]) {
-      this.box(parent, side * (width / 2 + 2.3), 0.16, -length / 7, 1.45, 0.39, length * 0.52, turf)
-      this.box(parent, side * (width / 2 + 1.56), 0.12, -length / 7, 0.25, 0.31, length * 0.52, stone)
+    const lawn = this.surface(this.palette.plants)
+    const darkerLeaf = this.surface('#485f43')
+    const stone = this.surface('#8d907d')
+    const top = this.surface(/winter|lodge/i.test(this.scenario.place) ? '#ced0be' : '#aaa68c')
+    for (const [side, start, bedLength] of [[-1, -0.20, 0.37], [1, -0.25, 0.22], [1, 0.24, 0.13]]) {
+      const x = side * (width / 2 + 2.89)
+      const z = length * start
+      const bed = length * bedLength
+      this.box(parent, x, 0.04, z, 1.85, 0.17, bed, stone)
+      this.box(parent, x, 0.15, z, 1.78, 0.07, bed - 0.01, top)
+      this.box(parent, x, 0.198, z, 1.47, 0.045, bed - 0.23, lawn)
+      for (let section = -bed / 2 + 0.75; section < bed / 2 - 0.42; section += 1.23) {
+        const plant = new Mesh(shrub, this.random() < 0.55 ? lawn : darkerLeaf)
+        plant.position.set(x + (this.random() - 0.5) * 0.50, 0.45, z + section)
+        plant.scale.set(0.40, 0.32 + this.random() * 0.16, 0.51)
+        plant.rotation.y = this.random() * Math.PI
+        plant.castShadow = plant.receiveShadow = true
+        parent.add(plant)
+      }
     }
   }
 
@@ -233,7 +356,8 @@ export class SceneArt {
     const utility = theme === 'industry' || theme === 'garage'
     for (const side of [-1, 1]) {
       const x = side * (width / 2 + 1.27)
-      for (const z of [-length * 0.27, length * 0.16]) {
+      const positions = side < 0 ? [-length * 0.24, length * 0.30] : [-length * 0.32, length * 0.14]
+      for (const [index, z] of positions.entries()) {
         const drainX = side * (width / 2 - 0.27)
         for (let rib = 0; rib < 5; rib++) {
           const drain = this.ground(parent, drainX, 0.014, z - 0.15 + rib * 0.075, 0.25, 0.024, seam)
@@ -243,7 +367,7 @@ export class SceneArt {
           for (let strip = -1; strip <= 1; strip++) this.box(parent, x + strip * 0.28, 0.045, z, 0.21, 0.12, 1.12, timber)
           this.box(parent, x, 0.29, z, 0.75, 0.44, 0.99, trim)
           this.box(parent, x, 0.52, z, 0.77, 0.04, 1.02, ivory)
-        } else {
+        } else if (index === 0 || side < 0) {
           this.box(parent, x, 0.16, z - 0.8, 0.56, 0.37, 0.69, clay)
           this.box(parent, x, 0.37, z - 0.8, 0.50, 0.16, 0.59, leaf)
           this.box(parent, x, 0.28, z + 0.35, 0.55, 0.095, 1.22, timber)
@@ -275,16 +399,28 @@ export class SceneArt {
     if (this.scenario.theme === 'garage' || this.scenario.theme === 'industry') return []
     const bounds = this.scenario.bounds
     const rotation = bounds.yaw ?? 0
-    const count = this.scenario.theme === 'garden' || this.scenario.theme === 'alpine' ? 9 : 4
-    return Array.from({ length: count }, (_, index) => {
-      const x = (index % 2 === 0 ? 1 : -1) * (bounds.width / 2 + 2.45 + this.random() * 0.68)
-      const z = (index / (count - 1) - 0.5) * (bounds.length + 2.3) + (this.random() - 0.5) * 1.1
-      const size = 0.61 + this.random() * 0.30
-      return {
+    const natural = this.scenario.theme === 'garden' || this.scenario.theme === 'alpine'
+    const placements = natural ? [[1, -0.44], [1, -0.32], [1, 0.18], [1, 0.33], [-1, -0.29], [-1, 0.24], [-1, 0.41]]
+      : this.scenario.theme === 'coast' ? [[1, -0.39], [1, 0.28]] : [[1, -0.43], [-1, 0.32], [-1, 0.45]]
+    const built = this.scenario.scenery?.filter((item) => item.style === 'building') ?? []
+    return placements.flatMap(([side, ratio]) => {
+      const x = side * (bounds.width / 2 + 2.87 + this.random() * 0.47)
+      const z = ratio * bounds.length + (this.random() - 0.5) * 1.24
+      const size = 0.60 + this.random() * 0.26
+      const placement = {
         x: bounds.x + x * Math.cos(rotation) + z * Math.sin(rotation),
         z: bounds.z - x * Math.sin(rotation) + z * Math.cos(rotation),
         width: size, length: size, yaw: this.random() * Math.PI * 2,
       }
+      const margin = size * 1.52
+      const overlapsRoof = built.some((item) => {
+        const dx = placement.x - item.x
+        const dz = placement.z - item.z
+        const yaw = item.yaw ?? 0
+        return Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) < item.width / 2 + margin &&
+          Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) < item.length / 2 + margin
+      })
+      return overlapsRoof ? [] : [placement]
     })
   }
 
@@ -298,7 +434,10 @@ export class SceneArt {
     const shaded = this.surface(new Color(obstacle.color ?? this.palette.shoulder).multiplyScalar(0.73).getStyle())
     const light = this.surface(new Color(obstacle.color ?? this.palette.shoulder).lerp(new Color('#e3d9c5'), 0.35).getStyle())
     if (style === 'building') {
-      this.building(group, obstacle, height)
+      if (this.scenario.scenery?.includes(obstacle)) this.fallbackShadow(obstacle, height)
+      if (obstacle.solid !== false) this.building(group, obstacle, height)
+      else if (obstacle === this.landmark) this.buildLandmark(group, obstacle, height)
+      else this.annex(group, obstacle, height)
       return group
     }
     if (style === 'roof') {
@@ -309,7 +448,9 @@ export class SceneArt {
       const clearance = obstacle.model ?? `${base.toFixed(2)} m`
       const label = new Mesh(signGeometry, this.clearanceSign(clearance))
       label.position.set(0, 0.036, -length / 2 - 0.93)
-      label.rotation.set(-Math.PI / 2, 0, Math.PI)
+      const yaw = obstacle.yaw ?? 0
+      const upright = Math.sin(yaw) * -cameraOffset.x + Math.cos(yaw) * -cameraOffset.z > 0
+      label.rotation.set(-Math.PI / 2, 0, upright ? Math.PI : 0)
       label.scale.set(Math.min(width * 0.82, 5.7), 1.30, 1)
       group.add(label)
       return group
@@ -343,6 +484,7 @@ export class SceneArt {
     this.box(group, 0, base + height / 2, 0, width, height, length, material)
     const cap = Math.min(height * 0.28, 0.11)
     this.box(group, 0, base + height - cap / 2 + 0.001, 0, width, cap, length, light)
+    if (style === 'curb' && obstacle.id === 'Raised curb') this.curbsideFootway(group, obstacle)
     if (style === 'planter' || style === 'island') {
       this.box(group, 0, base + height + 0.026, 0, width * 0.87, 0.05, length * 0.80, this.surface(this.palette.plants))
     }
@@ -356,6 +498,23 @@ export class SceneArt {
       }
     }
     return group
+  }
+
+  private curbsideFootway(group: Group, obstacle: Obstacle): void {
+    const bounds = this.scenario.bounds
+    const yaw = bounds.yaw ?? 0
+    const localX = (obstacle.x - bounds.x) * Math.cos(yaw) - (obstacle.z - bounds.z) * Math.sin(yaw)
+    const gap = bounds.width / 2 - Math.abs(localX) - obstacle.width / 2
+    const width = Math.min(gap, 2.2)
+    if (width < 0.61) return
+    const x = -this.inwardSide(obstacle) * (obstacle.width + width) / 2
+    const length = obstacle.length - 0.08
+    const stone = this.surface(new Color(this.palette.shoulder).multiplyScalar(0.68).getStyle())
+    const joint = this.surface(new Color(this.palette.shoulder).multiplyScalar(0.49).getStyle())
+    this.ground(group, x, 0.004, 0, width, length, stone)
+    for (let z = -length / 2 + 1.06; z < length / 2 - 0.02; z += 1.58) {
+      this.ground(group, x, 0.009, z, width - 0.023, 0.032, joint)
+    }
   }
 
   private clearanceSign(clearance: string): Material {
@@ -382,6 +541,139 @@ export class SceneArt {
     const material = new MeshBasicMaterial({ map, toneMapped: false })
     this.materials.set(key, material)
     return material
+  }
+
+  private inwardSide(obstacle: Obstacle): number {
+    const { x, z } = this.scenario.bounds
+    const yaw = obstacle.yaw ?? 0
+    return Math.sign((x - obstacle.x) * Math.cos(yaw) - (z - obstacle.z) * Math.sin(yaw)) || 1
+  }
+
+  private annex(group: Group, obstacle: Obstacle, fullHeight: number): void {
+    const { width, length } = obstacle
+    const side = this.inwardSide(obstacle)
+    const height = fullHeight * 0.58
+    const wall = this.surface(new Color(this.palette.trim).lerp(new Color('#aaa494'), 0.45).getStyle())
+    const roof = this.surface('#515f62')
+    const door = this.surface('#374c54')
+    this.box(group, 0, height / 2, length * 0.12, width * 0.7, height, length * 0.70, wall)
+    this.box(group, 0, height + 0.07, length * 0.12, width * 0.76, 0.17, length * 0.76, roof)
+    this.box(group, side * (width * 0.35 + 0.02), height * 0.35, length * 0.04, 0.06, height * 0.7, length * 0.17, door, false)
+    this.box(group, 0, height + 0.22, length * 0.22, width * 0.26, 0.18, length * 0.18, door)
+  }
+
+  private buildLandmark(group: Group, obstacle: Obstacle, originalHeight: number): void {
+    const place = this.scenario.place.toLowerCase()
+    const motif = landmarks.find(([pattern]) => pattern.test(place))?.[1] ?? themeLandmarks[this.scenario.theme]
+    const { width, length } = obstacle
+    const side = this.inwardSide(obstacle)
+    const chalk = this.surface('#bdb39d')
+    const steel = this.surface('#50676a')
+    const shade = this.surface('#334e57')
+    const warmGlass = this.surface(this.scenario.theme === 'night' ? '#bb926b' : '#759197', 0.54)
+    const accent = this.surface(obstacle.color ?? this.palette.trim)
+
+    if (motif === 'street') {
+      const floors = [0.69, 1.0, 0.79]
+      const wall = ['#a47b65', '#b49d83', '#8a8881'].map((color) => this.surface(color))
+      const slate = this.surface('#435760')
+      for (const [index, portion] of floors.entries()) {
+        const h = originalHeight * portion
+        const z = (index - 1) * length / 3
+        const house = new Group()
+        house.position.z = z
+        group.add(house)
+        const section = length / 3 - 0.055
+        this.box(house, 0, h / 2, 0, width * 0.93, h, section, wall[index])
+        this.addGable(house, width * 0.99, section + 0.032, h, 0.69 + index * 0.11, slate)
+        this.box(house, -side * width * 0.11, h + 0.90, section * 0.19, 0.22, 0.67, 0.33, wall[index])
+        this.box(house, side * (width * 0.465 + 0.006), h * 0.28, section * 0.19, 0.05, h * 0.54, section * 0.22, shade, false)
+        this.box(house, side * (width * 0.465 + 0.01), h * 0.60, -section * 0.14, 0.060, h * 0.25, section * 0.46, chalk, false)
+        this.box(house, side * (width * 0.465 + 0.046), h * 0.60, -section * 0.14, 0.018, h * 0.18, section * 0.38, warmGlass, false)
+      }
+      return
+    }
+
+    if (motif === 'glasshouse') {
+      const greenhouseHeight = originalHeight * 0.54
+      const glass = this.surface('#7c9a8d', 0.52)
+      const shadeGlass = this.surface('#839997', 0.49)
+      this.box(group, 0, 0.36, 0, width, 0.72, length, accent)
+      this.box(group, 0, greenhouseHeight / 2 + 0.18, 0, width * 0.94, greenhouseHeight - 0.38, length * 0.96, glass)
+      this.addGable(group, width, length, greenhouseHeight, 1.08, shadeGlass)
+      this.box(group, 0, greenhouseHeight + 1.10, 0, 0.072, 0.078, length * 1.025, steel)
+      for (let z = -length * 0.47; z <= length * 0.48; z += length / 8) {
+        for (const sign of [-1, 1]) {
+          this.box(group, sign * width * 0.466, greenhouseHeight * 0.62, z, 0.073, greenhouseHeight * 0.75, 0.075, steel, false)
+          const bar = this.box(group, sign * width / 4, greenhouseHeight + 0.56, z, Math.hypot(width * 0.54, 1.08), 0.058, 0.069, steel, false)
+          bar.rotation.z = -sign * Math.atan2(1.08, width / 2)
+        }
+      }
+      return
+    }
+
+    const height = motif === 'shop' ? originalHeight * 0.79 : originalHeight
+    const wall = motif === 'civic' || motif === 'deck' ? chalk : accent
+    this.box(group, 0, height / 2, 0, width, height, length, wall)
+    this.box(group, 0, height + 0.07, 0, width + 0.21, 0.16, length + 0.26, steel)
+
+    switch (motif) {
+      case 'observatory':
+        this.observatoryRoof(group, width, length, height)
+        this.box(group, side * (width / 2 + 0.053), height * 0.45, 0, 0.092, 0.91, length * 0.77, shade, false)
+        break
+      case 'stands':
+        this.bleachers(group, width, length, height)
+        break
+      case 'lodge': {
+        const snow = /winter|lodge/i.test(place)
+        const roof = this.surface(snow ? '#a8b2b2' : '#525b57')
+        const timber = this.surface('#816955')
+        this.addGable(group, width + 0.57, length + 0.51, height + 0.09, height * 0.39, roof)
+        this.box(group, -side * width * 0.20, height + 0.94, -length * 0.19, 0.39, 1.39, 0.47, timber)
+        this.box(group, side * (width / 2 + 0.09), height * 0.62, 0, 0.23, 0.19, length, timber, false)
+        for (const z of [-0.37, -0.16, 0.08, 0.35]) this.box(group, side * (width / 2 + 0.051), height * 0.48, length * z, 0.10, height * 0.91, 0.12, timber, false)
+        break
+      }
+      case 'civic':
+        this.box(group, 0, height + 0.28, 0, width * 0.78, 0.34, length * 0.93, chalk)
+        this.box(group, side * (width / 2 + 0.28), height * 0.70, 0, 0.62, 0.20, length * 0.62, chalk)
+        for (const z of [-0.28, -0.1, 0.1, 0.28]) this.post(group, side * (width / 2 + 0.53), length * z, 0.15, height * 0.69, chalk)
+        this.box(group, side * (width / 2 + 0.037), height * 0.32, 0, 0.075, height * 0.62, length * 0.38, shade, false)
+        break
+      case 'deck':
+        this.box(group, 0, height + 0.29, 0, width * 0.86, 0.47, length * 0.90, chalk)
+        for (const story of [0.30, 0.68]) {
+          this.box(group, side * (width / 2 + 0.023), height * story, 0, 0.055, height * 0.17, length * 0.89, shade, false)
+          for (const z of [-0.38, -0.15, 0.15, 0.38]) this.box(group, side * (width / 2 + 0.044), height * story, length * z, 0.066, height * 0.26, 0.21, chalk, false)
+        }
+        break
+      case 'shed': {
+        this.industrialRoof(group, width, length, height)
+        const insulated = /cold store/.test(place)
+        const door = insulated ? this.surface('#b6b9ac') : steel
+        const ochre = this.surface('#aa8a60')
+        for (const offset of [-0.30, 0, 0.30]) {
+          const z = length * offset
+          this.box(group, side * (width / 2 + 0.024), height * 0.33, z, 0.070, height * 0.65, length * 0.22, shade, false)
+          this.box(group, side * (width / 2 + 0.064), height * 0.31, z, 0.023, height * 0.53, length * 0.17, door, false)
+          for (const bar of [0.12, 0.21, 0.30, 0.39, 0.48]) this.box(group, side * (width / 2 + 0.082), height * bar, z, 0.022, 0.028, length * 0.17, shade, false)
+          this.box(group, side * (width / 2 + 0.22), height * 0.66, z, 0.48, 0.093, length * 0.25, ochre, true)
+        }
+        break
+      }
+      case 'studio':
+        this.box(group, side * (width / 2 + 0.31), height * 0.49, 0, 0.76, 0.22, length * 0.56, chalk)
+        this.box(group, side * (width / 2 + 0.66), height * 0.49 + 0.112, 0, 0.052, 0.10, length * 0.51, warmGlass, false)
+        this.box(group, side * (width / 2 + 0.033), height * 0.29, 0, 0.048, height * 0.55, length * 0.48, shade, false)
+        break
+      case 'shop':
+        this.addGable(group, width + 0.18, length + 0.27, height + 0.08, 0.72, steel)
+        this.box(group, side * (width / 2 + 0.05), height * 0.40, 0, 0.073, height * 0.49, length * 0.66, warmGlass, false)
+        this.box(group, side * (width / 2 + 0.26), height * 0.62, 0, 0.62, 0.14, length * 0.72, this.surface('#a66351'))
+        for (let z = -length * 0.33; z < length * 0.34; z += 0.34) this.box(group, side * (width / 2 + 0.29), height * 0.62 + 0.077, z, 0.59, 0.015, 0.16, chalk, false)
+        break
+    }
   }
 
   private building(group: Group, obstacle: Obstacle, height: number): void {
@@ -425,13 +717,17 @@ export class SceneArt {
     }
   }
 
-  private pitchedRoof(group: Group, width: number, length: number, height: number, material: Material): void {
+  private addGable(group: Group, width: number, length: number, base: number, rise: number, material: Material): void {
     const roof = new Mesh(roofGeometry, material)
-    const rise = this.scenario.theme === 'garden' ? 0.90 : 0.77
-    roof.scale.set(width + 0.25, rise, length + 0.25)
-    roof.position.y = height + 0.14
+    roof.scale.set(width, rise, length)
+    roof.position.y = base
     roof.castShadow = roof.receiveShadow = true
     group.add(roof)
+  }
+
+  private pitchedRoof(group: Group, width: number, length: number, height: number, material: Material): void {
+    const rise = this.scenario.theme === 'garden' ? 0.90 : 0.77
+    this.addGable(group, width + 0.25, length + 0.25, height + 0.14, rise, material)
     if (this.scenario.theme !== 'garden') {
       const brick = this.surface('#9f7861')
       for (const z of [-0.22, 0.27]) {
