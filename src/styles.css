@@ -808,6 +808,37 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 }
 
 @media (max-height: 280px) and (orientation: landscape) {
+  .dialog--result[open] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .18rem;
+    padding: .32rem .65rem .41rem;
+  }
+  .dialog--result .panel-title {
+    grid-area: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+  }
+  .dialog--result h2 { flex: none; font-size: 1.5rem; }
+  .dialog--result .panel-title .modal-tag {
+    min-width: 0;
+    margin: 0;
+    font-size: .64rem;
+    line-height: 1.2;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .dialog--result .result-stats { grid-area: auto; display: flex; flex-wrap: wrap; gap: .12rem .7rem; }
+  .dialog--result .result-stats div { gap: .28rem; border: 0; padding: 0; line-height: 1.12; }
+  .dialog--result .result-stats dd { margin: 0; font-size: 1rem; line-height: 1.05; }
+  .dialog--result > p { grid-area: auto; margin: 0; font-size: .8rem; line-height: 1.25; }
+  .dialog--result > .result-milestone { padding-top: .22rem; font-size: 1rem; }
+  .dialog--result .dialog-actions {
+    grid-area: auto;
+    grid-template-columns: repeat(auto-fit, minmax(calc((100% - .48rem) / 3), 1fr));
+    gap: .24rem;
+  }
   .dialog--brief .driving-controls {
     grid-area: 3 / 1 / 4 / -1;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -816,4 +847,14 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
     grid-area: 2 / 2;
     display: grid;
   }
+}
+
+@media (min-width: 480px) and (max-height: 280px) and (orientation: landscape) {
+  .dialog--result .dialog-actions:has(> .button:nth-child(4):last-child) {
+    grid-template-columns: minmax(44px, 1.28fr) repeat(3, minmax(44px, 1fr));
+  }
+  .dialog--result .dialog-actions:has(> .button:nth-child(5):last-child) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.25rem), 1fr));
+  }
+  .dialog--result .dialog-actions:has(> .button:nth-child(5):last-child) .button { padding-inline: .24rem; }
 }

@@ -280,7 +280,7 @@ async function openJob(meta: ScenarioMeta): Promise<void> {
       },
       finish: session => storeCompletion(session, runGeneration),
       playback: updateReplay,
-      replayInset: () => Math.max(0, stage.clientHeight - dialog.getBoundingClientRect().top),
+      dockInset: () => Math.max(0, stage.clientHeight - dialog.getBoundingClientRect().top),
     })
     game = candidate
     await candidate.load(controller.signal, fraction => {

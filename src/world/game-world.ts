@@ -24,8 +24,8 @@ export interface WorldAssists {
   path?: readonly { pose: Pose; bodies?: readonly Rectangle[] }[]
   contact?: Point
   bayIssue?: Point
-  replayArea?: Rectangle
-  replayInset?: number
+  framingArea?: Rectangle
+  dockInset?: number
   overview?: boolean
   /** Supply once when the compact layout changes. An empty list clears the offset. */
   compactHud?: readonly DOMRectReadOnly[]
@@ -293,8 +293,8 @@ export class GameWorld {
   private quality: Graphics = 'auto'
   private aspect = 16 / 9
   private overview = false
-  private replayArea?: Rectangle
-  private replayInset = 0
+  private framingArea?: Rectangle
+  private dockInset = 0
   private compactShift: ScreenPoint = { x: 0, y: 0 }
   private closed = false
 
@@ -400,17 +400,17 @@ export class GameWorld {
 
   private frameCamera(): void {
     const scenario = this.scope?.scenario
-    const replay = this.replayArea
-    const bounds = replay ?? scenario?.bounds
-    const center = replay ?? (this.overview ? bounds : scenario?.view?.center ?? bounds)
+    const area = this.framingArea
+    const bounds = area ?? scenario?.bounds
+    const center = area ?? (this.overview ? bounds : scenario?.view?.center ?? bounds)
     const height = this.container.clientHeight || innerHeight
-    const inset = this.replayInset ? this.replayInset + 10 : height <= 420 ? 110 : 174
-    const reserved = replay ? Math.min(.70, inset / height) : 0
+    const inset = this.dockInset ? this.dockInset + 10 : height <= 420 ? 110 : 174
+    const reserved = area ? Math.min(.70, inset / height) : 0
     const target = center ? new Vector3(center.x, 0, center.z) : defaultCameraCenter
-    this.camera.position.copy(target).addScaledVector(this.overview && !replay ? overhead : orbit, 47)
+    this.camera.position.copy(target).addScaledVector(this.overview && !area ? overhead : orbit, 47)
     this.camera.lookAt(target)
     this.camera.updateMatrixWorld()
-    let size = replay ? 9 : scenario?.view?.size ?? 22
+    let size = area ? 9 : scenario?.view?.size ?? 22
     if (bounds) {
       const yaw = bounds.yaw ?? 0
       const cos = Math.cos(yaw)
@@ -425,13 +425,13 @@ export class GameWorld {
         }
       }
       const fit = Math.max((max.x + 0.42) * 2 / this.aspect, (max.y + 0.38) * 2 / (1 - reserved))
-      size = Math.max(size, fit * (replay ? 1 : this.overview ? 1.10 : 0.94))
+      size = Math.max(size, fit * (area ? 1 : this.overview ? 1.10 : 0.94))
     }
     this.camera.left = -size * this.aspect / 2
     this.camera.right = size * this.aspect / 2
     this.camera.top = size * (1 - reserved) / 2
     this.camera.bottom = this.camera.top - size
-    if (!this.overview && !replay) this.applyCompactShift()
+    if (!this.overview && !area) this.applyCompactShift()
     this.camera.updateProjectionMatrix()
   }
 
@@ -743,16 +743,16 @@ export class GameWorld {
     const scope = this.scope
     if (!scope?.body) return
     const overview = assists.overview ?? this.overview
-    const replayInset = assists.replayInset ?? 0
+    const dockInset = assists.dockInset ?? 0
     const { pose } = snapshot
     const phase = MathUtils.clamp(snapshot.phase ?? 0, 0, scope.scenario.phases.length - 1)
-    if (overview !== this.overview || assists.replayArea !== this.replayArea || replayInset !== this.replayInset || assists.compactHud) {
+    if (overview !== this.overview || assists.framingArea !== this.framingArea || dockInset !== this.dockInset || assists.compactHud) {
       this.overview = overview
-      this.replayArea = assists.replayArea
-      this.replayInset = replayInset
+      this.framingArea = assists.framingArea
+      this.dockInset = dockInset
       if (assists.compactHud) this.compactShift = { x: 0, y: 0 }
       this.frameCamera()
-      if (assists.compactHud?.length && !overview && !this.replayArea) {
+      if (assists.compactHud?.length && !overview && !this.framingArea) {
         this.compactShift = this.frameCompactStart(scope.scenario, pose, phase, snapshot.step ?? 0, assists.compactHud)
         this.applyCompactShift()
         this.camera.updateProjectionMatrix()
@@ -805,8 +805,8 @@ export class GameWorld {
     }
     this.lastContact = undefined
     this.overview = false
-    this.replayArea = undefined
-    this.replayInset = 0
+    this.framingArea = undefined
+    this.dockInset = 0
     this.compactShift = { x: 0, y: 0 }
     this.scene.background = new Color('#26383b')
     this.frameCamera()
