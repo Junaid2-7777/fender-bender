@@ -1,6 +1,6 @@
 # Truck and trailer levels
 
-The Truck campaign follows a rigid tow vehicle and a single hitched trailer. The player begins by feeling the rig’s length in a straight lane, then learns to read two wheel paths, recover from articulation in reverse, and link several maneuvers in a working yard. Each of the ten families has a Guided, On Demand, and Solo layout, for 30 playable scenarios.
+The Truck campaign follows a rigid tow vehicle and a single hitched trailer. The player begins by clearing a parked vehicle and stopping the full rig inside a pad, then learns to read two wheel paths, recover from articulation in reverse, and link several maneuvers in a working yard. Each of the ten families has a Guided, On Demand, and Solo layout, for 30 playable scenarios.
 
 [Game design and shared rules](game-design.md)
 
@@ -14,11 +14,11 @@ The Truck campaign follows a rigid tow vehicle and a single hitched trailer. The
 
 ## T01 · Pull through and stop
 
-Learn how long the rig is and watch the trailer clear the entry before braking. Use a straight, generous lane with the rig already aligned and an unobstructed runout. The natural early error is stopping when the cab reaches the pad while the trailer still occupies the entry.
+Steer around a parked vehicle and straighten into the pad. The cab reaches the opening first, while the trailer still approaches on the diagonal. Leave space at the parked vehicle’s front corner and check both bodies before braking.
 
 ### T01-A · Ferry apron · Guided
 
-An ivory tow cab pulls a blue panel trailer across a pale concrete apron between low bollards. Two shuttle vans wait outside the lane, with harbor water and a ferry ramp in the distance. The coach points out the entry stripes, shows where the trailer tail must pass them, then identifies the cab’s stopping band. Finish with both bodies inside the long green staging pad and the trailer tail beyond the apron stripes.
+An ivory tow cab pulls a blue panel trailer across a ferry apron. Steer around a parked van, then follow the entry stripes into the staging pad. The coach marks where to straighten and when the trailer has enough room to stop inside the stripes.
 
 ### T01-B · Orchard weighbridge · On Demand
 
@@ -60,21 +60,21 @@ A rust-colored bonnet cab and slate trailer pass a short dump truck and a quarry
 
 A butter-yellow cab with a translucent-panel trailer drives between a nursery van and a parked microtractor. Greenhouse foundations and terracotta planters mark a shorter offset than the marina. A fixed opening beyond the second turn gives the rig room to straighten. Finish after clearing both planter rows and crossing the full-width exit stripes with the trailer.
 
-## T04 · Back straight and recover alignment
+## T04 · Back between parked vehicles
 
-Reverse along a broad corridor with clear reference lines. Teach the player to compare the trailer’s side to the lane and use a forward pull-up if drift grows. Start Guided with the hitch straight and both bodies aligned to the lane. Introduce a shallow starting angle in later variants, with clear space ahead for recovery.
+The trailer starts a few degrees off the bay line. Back into the open apron, steer before the trailer drifts toward a parked vehicle, then straighten both bodies and stop inside the rails. Leave space ahead for a pull-up if the angle grows.
 
 ### T04-A · Driver training pad · Guided
 
-A safety-orange cab tows a light gray box trailer between two parked instructor pickups on a blue-gray slab. Wide dashed rails lead to a lime stop band. The coach identifies the rail to follow, calls out a shallow drift as it develops, and marks the space for a short pull-up before the next reverse attempt. Finish with the trailer rear in the stop band and the rig aligned between the rails.
+A safety-orange cab tows a light gray box trailer between parked instructor pickups. The coach marks the reverse curve past the pickup and the point to straighten into the bay. Finish with both bodies aligned inside the rails.
 
 ### T04-B · Co-op cold store · On Demand
 
-A mist-blue cab and pale mint insulated trailer start slightly out of line with a ribbed concrete lane. A milk tanker and an electric cargo van park well outside the path. Stop with both bodies aligned and fully between the rails, and the trailer rear inside the striped band before the wall. Bulb hint — Compare the trailer edge with the closest rail after a short reverse movement. If the gap keeps shrinking, pull forward into the open apron to straighten.
+A mist-blue cab and pale mint insulated trailer back past a cargo van along the mirrored approach. Stop with both bodies aligned and fully between the rails. Bulb hint — Bring the trailer’s tail toward the gap before straightening the cab.
 
 ### T04-C · Theater loading apron · Solo
 
-A black tow cab pulls a burgundy wardrobe trailer past a tour bus and a scooter rack. Brick walls and warm door lighting frame two rails drawn down a flat concrete lane. The starting trailer is angled slightly toward one rail, with room to pull forward. Finish aligned with the stage door in the painted rear band and both bodies inside the lane.
+A black tow cab pulls a burgundy wardrobe trailer past a tour bus and a compact car. Steer the tail around the car and straighten through the narrowest rails in the set.
 
 ## T05 · Reverse into a shallow offset bay
 
@@ -94,7 +94,7 @@ A lavender cab with a glass-green panel trailer backs toward an offset bay betwe
 
 ## T06 · Back into an angled berth
 
-Choose an approach that points the trailer toward a diagonal bay before reversing. Offer generous setup room, readable bay edges, and a clear pull-up path. A late setup makes the trailer cross both line directions during reverse and leaves the cab angled toward the opposing curb.
+The rig approaches a diagonal bay at an angle. Steer the trailer away from the parked vehicle, then bring the cab around to match the bay stripes. A late turn sends the trailer toward the parked vehicle instead of through the gap.
 
 ### T06-A · Fishing fleet supply · Guided
 

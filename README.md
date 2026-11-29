@@ -15,7 +15,7 @@ npm run dev
 
 Open the local address Vite prints. Pick **Play**, then choose **Car**, **SUV**, or **Truck + trailer**. There are 10 maneuvers per vehicle class and three jobs per maneuver, for 90 jobs in total. You can start any maneuver immediately. Each job loads only the models it uses. Progress and options stay in the current browser.
 
-- **1 · Guided.** The coach walks you through the maneuver. If you hit something, you can back away and carry on.
+- **1 · Guided.** Follow the dashed line and use the coach’s Forward or Reverse instruction. Stop at a crossbar before changing direction. If you hit something, you can back away and carry on.
 - **2 · On Demand.** Play a tighter layout and use **Hint** if you get stuck. A collision ends the run.
 - **3 · Solo.** Take on the tightest layout with the objective and road markings. A collision ends the run.
 
@@ -55,6 +55,8 @@ npm run preview  # Open the production build locally
 ```
 
 Models under `public/models/` were made in Blender. Use `blender -b -t 2 --python tools/generate-models.py` to rebuild them and `blender -b --python tools/render-vehicle-portraits.py` to refresh the garage portraits. `node tools/render-job-previews.mjs` recaptures the course thumbnails in Chrome. You can pass job IDs such as `C07-B C09-A` to update selected images. The production build includes losslessly compressed models and the original GLBs as a fallback.
+
+After editing a Guided layout or its keyboard route, run `npx tsx tools/generate-guided-routes.ts` to refresh the painted line from the verified clean drive.
 
 ## Design and credits
 
