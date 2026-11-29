@@ -2,6 +2,7 @@ import { pickCue, sameHintPose } from './coaching'
 import { Controls } from './controls'
 import type { DrivingInput } from './controls'
 import { GameAudio } from './audio'
+import { GuidedNavigation } from './guided-navigation'
 import { displayKey } from './settings'
 import type { Action, Settings } from './settings'
 import type { Cue, Point, Pose, Rectangle, Scenario, VehicleSpec } from './scenario-types'
@@ -95,7 +96,8 @@ export class GameSession {
   private lastDriveInput: DrivingInput = {}
   private overview = false
   private guideCue?: Cue
-  private hiddenCue?: Cue
+  private hiddenCue?: Cue | null
+  private readonly navigation?: GuidedNavigation
   private hint?: { cue: Cue; count: number; pose: Pose; step: number }
   private cachedPath?: SweepSample[]
   private lastPathAt = 0
@@ -149,6 +151,7 @@ export class GameSession {
     this.settings = settings
     this.quality = this.initialQuality()
     this.simulation = new DrivingSimulation(scenario)
+    if (scenario.guidedRoute) this.navigation = new GuidedNavigation(scenario.guidedRoute)
     const get = (selector: string) => host.querySelector<HTMLElement>(selector)!
     this.nodes = {
       goal: get('#hud-goal'), status: get('#hud-status'), objectiveStep: get('#hud-step'), guide: get('#guide'),
@@ -248,6 +251,7 @@ export class GameSession {
     this.contactUntil = 0
     this.guideCue = undefined
     this.hiddenCue = undefined
+    this.navigation?.reset()
     this.hint = undefined
     this.cachedPath = undefined
     this.overview = false
@@ -271,7 +275,7 @@ export class GameSession {
   }
 
   dismissGuide(): void {
-    if (this.scenario.assistance === 'guided') this.hiddenCue = this.guideCue
+    if (this.scenario.assistance === 'guided') this.hiddenCue = this.guideCue ?? null
     this.hint = undefined
     this.neutral()
     this.invalidate(true)
@@ -611,11 +615,14 @@ export class GameSession {
     this.guideCue = this.scenario.assistance === 'guided'
       ? pickCue(sim.phase.cues, sim.pose, sim.stepIndex, 'guided', sim.feedback?.kind)
       : undefined
-    if (this.guideCue && this.hiddenCue !== this.guideCue) this.hiddenCue = undefined
-    const guided = this.guideCue && !this.hiddenCue ? this.guideCue : undefined
-    const cue = this.state === 'driving' ? guided || this.hint?.cue : undefined
+    if (this.hiddenCue !== undefined && this.hiddenCue !== (this.guideCue ?? null)) this.hiddenCue = undefined
+    const driving = this.state === 'driving' && !this.viewport
+    const activeMove = driving ? this.navigation?.move(sim.phaseIndex, sim.stepIndex, sim.pose, sim.speed) : undefined
+    const route = this.hiddenCue === undefined ? activeMove : undefined
+    const guided = this.hiddenCue === undefined ? this.guideCue : undefined
+    const cue = driving ? guided ?? this.hint?.cue : undefined
     const followUp = !guided && (this.hint?.count ?? 0) >= 2
-    const predicts = cue && cue.preview !== 'off' && (guided || followUp)
+    const predicts = cue && cue.preview !== 'off' && ((guided && !this.navigation) || followUp)
     if (!predicts) {
       this.cachedPath = undefined
       this.pathNeedsUpdate = false
@@ -638,7 +645,7 @@ export class GameSession {
     const step = this.state === 'results' ? Math.min(sim.stepIndex, sim.phase.goals.length - 1) : sim.stepIndex
     const bayIssue = this.touched && !contactPoint && this.state === 'driving' && Math.abs(sim.speed) < .03 &&
       (feedback?.kind === 'outside-goal' || feedback?.kind === 'turn-boundary') ? feedback.point : undefined
-    this.updateGuide(cue, !!guided, followUp)
+    this.updateGuide(cue, !!guided, followUp, route?.segment.direction)
     this.updateHud(now)
     const compactHud = this.compactFramingDirty && this.state === 'driving' && !this.viewport && !this.overview
       ? this.host.classList.contains('compact-drive') ? this.hudObstacles() : []
@@ -653,7 +660,7 @@ export class GameSession {
       braking: replayFrame?.braking ?? !!this.lastDriveInput.brake,
       discontinuous: this.replaySeek,
     }, {
-      focus: cue?.focus, path: this.cachedPath,
+      focus: cue?.focus, path: this.cachedPath, route,
       contact: contactPoint, bayIssue, framingArea,
       dockInset: frameResult ? this.events.dockInset?.() : this.replay?.inset,
       overview: this.overview, compactHud,
@@ -677,14 +684,14 @@ export class GameSession {
     return replay.frames.find(frame => frame.time >= target) ?? replay.frames.at(-1)
   }
 
-  private updateGuide(cue: Cue | undefined, guided: boolean, followUp: boolean): void {
+  private updateGuide(cue: Cue | undefined, guided: boolean, followUp: boolean, direction?: 'forward' | 'reverse'): void {
     const { guide, guideTitle, guideCopy, coachButton, hintButton } = this.nodes
-    guide.hidden = !cue
-    if (cue) {
-      this.setText(guideTitle, guided ? 'Coach' : followUp ? 'Next move' : 'Hint')
-      this.setText(guideCopy, followUp ? cue.followUp ?? cue.text : cue.text)
+    guide.hidden = !cue && !direction
+    if (direction || cue) {
+      this.setText(guideTitle, direction ? `Coach · ${direction === 'forward' ? 'Forward' : 'Reverse'}` : guided ? 'Coach' : followUp ? 'Next move' : 'Hint')
+      this.setText(guideCopy, cue ? (followUp ? cue.followUp ?? cue.text : cue.text) : 'Follow the arrows on the dashed line.')
     }
-    if (coachButton) coachButton.hidden = this.state !== 'driving' || !this.hiddenCue || this.hiddenCue !== this.guideCue
+    if (coachButton) coachButton.hidden = this.state !== 'driving' || this.hiddenCue === undefined
     this.setPressed(hintButton, !!cue && !guided)
   }
 

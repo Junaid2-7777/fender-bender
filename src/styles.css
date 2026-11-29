@@ -602,6 +602,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 .dialog--failed .modal-tag, .dialog--failed .result-contact { color: #ffe1d8; }
 .dialog--failed .dialog-actions .button { padding-inline: .8rem; }
 .brief-rule { display: block; margin-top: .28rem; color: var(--contact); font-size: .82em; font-weight: 700; }
+.brief-rule--guided { color: var(--road); }
 
 @media (orientation: landscape) {
   .dialog--brief, .dialog--checkpoint, .dialog--result {
@@ -634,6 +635,12 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   white-space: nowrap;
 }
 .compact-drive .game-actions .button { min-width: 44px; min-height: 44px; padding-inline: .55rem; }
+.compact-drive .guide {
+  width: min(15rem, 36vw);
+  max-height: calc(100svh - var(--edge-top) - var(--edge-bottom) - 3.35rem - 49px);
+  overflow: auto;
+}
+.compact-drive .guide strong { font-size: .71rem; }
 .compact-drive #hint-button { width: 44px; padding-inline: 0; }
 .compact-drive .hint-label { display: none; }
 .compact-drive .objective-card { padding: 0; }

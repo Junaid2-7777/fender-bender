@@ -88,7 +88,7 @@ function perpendicular(art: Site, i: Variant, depart: boolean): Layout {
     phases: [depart
       ? phase('Back out and drive away', [visit('Back fully into the marked aisle', pocket), gate('Drive through the exit nose-first', exit)], [
         cue('Back straight past the pillar. Keep the wheels centered.', upright, { step: 0, preview: 'reverse' }),
-        cue('Keep backing straight until the front bumper is inside the marked aisle.', pocket, { step: 0, near: box(0, 0.6, 5.5, 6.3), preview: 'reverse' }),
+        cue('Follow the dashed line into the aisle. Keep the front corner clear of the pillar as you turn.', pocket, { step: 0, near: box(0, 0.6, 5.5, 6.3), preview: 'off' }),
         cue('Use the open side to turn toward the exit. Watch the parked vehicle across the aisle.', acrossAisle, { step: 1, preview: 'off' }),
         cue('The nose faces the exit. Drive forward until the rear bumper crosses the stripe.', exit, { step: 1, heading: { yaw: right, tolerance: 0.35 }, preview: 'forward' }),
       ], [
@@ -215,7 +215,7 @@ function turnaround(art: Site, i: Variant, reverseApproach: boolean): Layout {
       gate('Drive out nose-first', exit),
     ], [
       cue(reverseApproach ? 'Back between the fences. Wait for the whole SUV to reach the open area before turning.' : 'Drive fully into the marked area. Leave room for the nose to swing before the end wall.', pocket, { step: 0, preview: reverseApproach ? 'reverse' : 'forward' }),
-      cue('Stay inside the outline. Back a little toward the open side to make room for the nose to turn toward the exit.', pocket, { step: 1, preview: 'reverse' }),
+      cue('Follow the dashed line inside the outline. Watch the front corners as you turn toward the exit.', pocket, { step: 1, preview: 'off' }),
       cue('Straighten and drive the whole SUV across the line.', exit, { step: 2, preview: 'forward' }),
     ], [
       cue(reverseApproach ? 'The open area behind the fences is wide enough to turn. Keep the rear corners clear until you reach it.' : 'The open side of the marked area gives the rear more room than the parked row.', pocket, { step: 0, preview: reverseApproach ? 'reverse' : 'forward' }),

@@ -1,4 +1,4 @@
-import type { Rectangle, Scenario, ScenarioMeta } from '../scenario-types'
+import type { Cue, Rectangle, Scenario, ScenarioMeta } from '../scenario-types'
 import {
   assemble, box, cue, entry, gate, halfTurn, neighbor, park, phase, pose, prop, right, site, turn, variantOf, visit,
   type Choice, type Layout, type Site, type Variant,
@@ -91,7 +91,7 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
   const setup = box(1.9, length / 2 + 2.3, 3.0, 5.5)
   const farEnd = box(1.5, (reverse ? -1 : 1) * (length / 2 + 1.45), 3.7, 5.2)
   const entryDirection = reverse ? 'rear-first' : 'nose-first'
-  const guidance = depart
+  const guidance: Cue[] = depart
     ? [cue('Back straight to make room at the front. Keep a gap behind your rear bumper.', behind, { preview: 'reverse' }),
       cue('Stop backing. Turn away from the curb and pull forward past the car ahead.', lead, { near: reverseRoom, preview: 'forward' }),
       cue('Keep moving into the lane until the rear clears the car ahead.', lead, { near: box(4.4, 2.8, 4.9, 10), heading: { yaw: 0, tolerance: 0.15, aligned: false }, preview: 'forward' }),
@@ -100,9 +100,16 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
       ? [cue('Start beside the car ahead of the gap. Back with the rear corner turning toward the curb.', setup, { step: 0, preview: 'reverse' }),
         cue('When your front bumper clears the car ahead, steer the other way to bring the nose in.', lead, { step: 0, near: box(3.1, 2, 5, 8), preview: 'reverse' }),
         cue('Use the curb to check your angle. Stop with the whole car inside the box.', bay, { step: 1, preview: 'off' })]
-      : [cue('Pass the car behind the gap. Turn the nose through the dashed opening toward the curb.', mouth, { step: 0, preview: 'forward' }),
-        cue('Before the nose reaches the car ahead, steer away from the curb so the rear can come in.', lead, { step: 0, near: box(3.2, -0.8, 4.2, 6.6), preview: 'forward' }),
-        cue('Straighten beside the curb. Stop once both bumpers fit inside the box.', bay, { step: 1, preview: 'off' })]
+      : i === 0
+        ? [
+          { text: 'Drive straight. Turn left at the dashed bend.', step: 0, preview: 'off' },
+          { text: 'At the end of the curve, release steering and follow the line diagonally into the space.', near: box(3.65, -3.33, 2.3, 4.8), step: 0, preview: 'off' },
+          { text: 'When the line bends back, steer right until the car points along the curb.', near: box(4.775, .55, 1.75, 3.4), step: 0, preview: 'off' },
+          { text: 'Line up with the curb and brake with the whole car inside the box.', step: 1, preview: 'off' },
+        ]
+        : [cue('Pass the car behind the gap. Turn the nose through the dashed opening toward the curb.', mouth, { step: 0, preview: 'forward' }),
+          cue('Before the nose reaches the car ahead, steer away from the curb so the rear can come in.', lead, { step: 0, near: box(3.2, -0.8, 4.2, 6.6), preview: 'forward' }),
+          cue('Straighten beside the curb. Stop once both bumpers fit inside the box.', bay, { step: 1, preview: 'off' })]
   if (!depart) guidance.push(
     cue(reverse ? 'Straighten in the road. Pull alongside the car ahead of the gap before backing again.' : 'Use the road to get behind the gap. Approach the opening nose-first.', reverse ? setup : behind, { step: 0, near: farEnd, preview: 'off' }),
     cue(`Move the whole car back into the road. Try the dashed opening again ${entryDirection}.`, mouth, { recovery: 'wrong-entry', preview: 'off' }),
@@ -196,7 +203,7 @@ function turnAround(art: Site, i: Variant): Layout {
       gate('Drive out nose-first', exit),
     ], [
       cue('Bring the whole car into the marked area. Leave space at the end wall.', pocket, { step: 0, preview: 'forward' }),
-      cue('Stay inside the outline. Back at an angle on the open side to make room for the nose to turn toward the exit.', box(-0.5, 3.7, 7.2, 5), { step: 1, preview: 'reverse' }),
+      cue('Follow the dashed line to turn inside the outline. Keep the nose clear of the end wall.', box(-0.5, 3.7, 7.2, 5), { step: 1, preview: 'off' }),
       cue('Straighten and drive the whole car across the exit line.', exit, { step: 2, preview: 'forward' }),
     ], [
       cue('The paved recess gives the rear more room. Get the whole car into the marked area first.', pocket, { step: 0, preview: 'forward' }),

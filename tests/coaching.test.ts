@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { loadScenario } from '../src/campaign'
 import { pickCue, sameHintPose } from '../src/coaching'
 import type { Cue, Pose } from '../src/scenario-types'
 
@@ -41,4 +42,14 @@ test('next hint only advances at the same truck and trailer pose', () => {
   assert.ok(sameHintPose(started, { ...started, yaw: -Math.PI + .05, x: 2.1 }))
   assert.ok(!sameHintPose(started, { ...started, trailerYaw: -.77 }))
   assert.ok(!sameHintPose(started, { ...started, z: 4.2 }))
+})
+
+test('Canal promenade coaches each part of the nose-first route as the car reaches it', async () => {
+  const scenario = await loadScenario('C03-A')
+  const { cues } = scenario.phases[0]
+  const instruction = (at: Pose, step = 0) => pickCue(cues, at, step, 'guided')?.text ?? ''
+  assert.match(instruction(scenario.spawn), /drive straight.*turn left at the dashed bend/i)
+  assert.match(instruction({ x: 2.59, z: -5.38, yaw: .4 }), /release steering.*diagonally/i)
+  assert.match(instruction({ x: 4.65, z: -.45, yaw: .4 }), /steer right/i)
+  assert.match(instruction({ x: 4.48, z: 1.06, yaw: 0 }, 1), /brake with the whole car inside/i)
 })

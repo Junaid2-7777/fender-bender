@@ -4,6 +4,7 @@ import {
   SRGBColorSpace, Texture, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { GuidedMove } from '../guided-navigation'
 import type { Graphics, Obstacle, Point, Pose, Rectangle, Scenario } from '../scenario-types'
 import { rectangleCorners, vehicleFootprints } from '../simulation'
 import { Marks } from './marks'
@@ -22,6 +23,7 @@ export interface WorldSnapshot {
 export interface WorldAssists {
   focus?: Rectangle
   path?: readonly { pose: Pose; bodies?: readonly Rectangle[] }[]
+  route?: GuidedMove
   contact?: Point
   bayIssue?: Point
   framingArea?: Rectangle
@@ -800,6 +802,7 @@ export class GameWorld {
     scope.marks.contrast(!!assists.highContrast)
     scope.marks.showGoals(scope.scenario.phases[phase].goals, snapshot.step ?? 0)
     scope.marks.showFocus(assists.focus)
+    scope.marks.showRoute(assists.route, scope.scenario.vehicle)
     const path = assists.path?.some((sample) => !sample.bodies)
       ? assists.path.map((sample) => sample.bodies ? sample : { ...sample, bodies: vehicleFootprints(scope.scenario.vehicle, sample.pose) })
       : assists.path

@@ -2,7 +2,8 @@ import {
   BoxGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry,
   Quaternion, RingGeometry, SRGBColorSpace, Vector3,
 } from 'three'
-import type { Goal, Point, Rectangle } from '../scenario-types'
+import { guidingEdge, type GuidedMove } from '../guided-navigation'
+import type { Goal, GuidedSegment, Point, Rectangle, VehicleSpec } from '../scenario-types'
 import { inZone } from './scene-art'
 
 const flatGeometry = new BoxGeometry(1, 1, 1)
@@ -167,6 +168,7 @@ class PathStrokes {
 export class Marks {
   readonly model = new Group()
   private readonly goals = new Group()
+  private readonly route = new Group()
   private readonly path = new Group()
   private readonly focus = new Group()
   private readonly hit = new Group()
@@ -183,6 +185,10 @@ export class Marks {
   private readonly pathRails = new PathStrokes(this.path, this.pathInk)
   private readonly pathGhost = new PathStrokes(this.path, this.ghostInk)
   private readonly pathEnd = new PathStrokes(this.path, this.traceInk)
+  private readonly routeInk = flat('#ffd269')
+  private readonly routeShadow = flat('#26312b')
+  private readonly routePaint = new PathStrokes(this.route, this.routeInk)
+  private readonly routeBacking = new PathStrokes(this.route, this.routeShadow)
   private readonly hitInk = markerInk('#fa9a7f')
   private readonly hitBacking = markerInk('#252024')
   private readonly glyphs = new Map<string, MeshBasicMaterial>()
@@ -191,9 +197,12 @@ export class Marks {
   private highContrast = false
   private assistPath?: readonly { bodies?: readonly Rectangle[] }[]
   private assistFocus?: Rectangle
+  private routeSegment?: GuidedSegment
+  private routeFrom = -1
 
   constructor() {
-    this.model.add(this.goals, this.path, this.focus, this.hit, this.issue)
+    this.model.add(this.goals, this.route, this.path, this.focus, this.hit, this.issue)
+    this.route.visible = false
     this.path.visible = false
     this.hit.renderOrder = 3
     this.issue.renderOrder = 2
@@ -215,6 +224,8 @@ export class Marks {
     this.goalInk.color.set(high ? '#e7fff2' : '#a9e5cb')
     this.paper.color.set(high ? '#ffe451' : '#f4d78b')
     this.focusInk.color.set(high ? '#ffdb58' : '#f3d799')
+    this.routeInk.color.set(high ? '#fff37a' : '#ffd269')
+    this.routeShadow.color.set(high ? '#101713' : '#26312b')
     this.traceInk.opacity = high ? 0.89 : 0.65
     this.pathInk.opacity = high ? .66 : .40
     this.weakGoal.opacity = high ? 0.67 : 0.47
@@ -335,6 +346,48 @@ export class Marks {
     this.focus.add(group)
   }
 
+  showRoute(move: GuidedMove | undefined, vehicle: VehicleSpec): void {
+    this.route.visible = !!move
+    if (!move || (this.routeSegment === move.segment && this.routeFrom === move.from)) return
+    this.routeSegment = move.segment
+    this.routeFrom = move.from
+    const { points, direction } = move.segment
+    const capacity = points.length * 2 + 1
+    this.routeBacking.begin(capacity)
+    this.routePaint.begin(capacity)
+
+    const paint = (x: number, z: number, width: number, depth: number, yaw: number) => {
+      this.routeBacking.stroke(x, z, width + .12, depth + .09, .061, yaw)
+      this.routePaint.stroke(x, z, width, depth, .066, yaw)
+    }
+    const start = Math.max(0, move.from - 1)
+    let previous = guidingEdge(points[start], vehicle, direction)
+    let distance = 0
+    for (let index = start + 1; index < points.length && distance < 14; index++) {
+      const point = guidingEdge(points[index], vehicle, direction)
+      const dx = point.x - previous.x
+      const dz = point.z - previous.z
+      const length = Math.hypot(dx, dz)
+      if (length > .015) {
+        const yaw = Math.atan2(dx, dz)
+        if (index === points.length - 1 && move.stopAtEnd) {
+          paint(point.x, point.z, 1.05, .18, yaw)
+        } else if (index % 4 === 2) {
+          for (const side of [-1, 1]) {
+            const wing = yaw + side * .67
+            paint(point.x - Math.sin(wing) * .2, point.z - Math.cos(wing) * .2, .12, .43, wing)
+          }
+        } else {
+          paint(previous.x + dx / 2, previous.z + dz / 2, .145, length * .57, yaw)
+        }
+      }
+      distance += length
+      previous = point
+    }
+    this.routeBacking.finish()
+    this.routePaint.finish()
+  }
+
   showPath(sweep?: readonly { bodies?: readonly Rectangle[] }[]): void {
     if (this.assistPath === sweep) return
     this.assistPath = sweep
@@ -392,11 +445,13 @@ export class Marks {
     this.pathRails.dispose()
     this.pathGhost.dispose()
     this.pathEnd.dispose()
+    this.routePaint.dispose()
+    this.routeBacking.dispose()
     for (const group of this.focus.children) if (group instanceof Group) clearInstances(group)
     for (const material of this.glyphs.values()) {
       material.map?.dispose()
       material.dispose()
     }
-    for (const material of [this.goalInk, this.paper, this.weakGoal, this.wash, this.stripe, this.focusInk, this.traceInk, this.pathInk, this.ghostInk, this.hitInk, this.hitBacking, this.issue.material]) material.dispose()
+    for (const material of [this.goalInk, this.paper, this.weakGoal, this.wash, this.stripe, this.focusInk, this.traceInk, this.pathInk, this.ghostInk, this.routeInk, this.routeShadow, this.hitInk, this.hitBacking, this.issue.material]) material.dispose()
   }
 }

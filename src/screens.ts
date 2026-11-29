@@ -223,7 +223,7 @@ export function gameScreen(scenario: ScenarioMeta, settings: Settings): string {
         </div>
       </header>
       <aside id="guide" class="guide" hidden aria-label="Driving guidance">
-        <div><strong id="guide-title"></strong><button id="guide-dismiss" type="button" data-action="dismiss-guide" aria-label="Hide guidance">×</button></div>
+        <div><strong id="guide-title" aria-live="polite"></strong><button id="guide-dismiss" type="button" data-action="dismiss-guide" aria-label="Hide guidance">×</button></div>
         <p id="guide-copy" aria-live="polite"></p>
       </aside>
       ${scenario.assistance === 'guided' ? button('coach', 'Coach', { id: 'coach-button', extra: 'hidden' }) : ''}

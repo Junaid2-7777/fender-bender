@@ -17,7 +17,7 @@ const route = '/__job-preview'
 
 const carAndSuv = JSON.parse(readFileSync(join(root, 'tests', 'fixtures', 'car-suv-keyboard-witnesses.json'), 'utf8'))
 const truck = Object.fromEntries(Array.from(
-  readFileSync(join(root, 'tests', 'truck-campaign.test.ts'), 'utf8').matchAll(/'(T\d\d-[ABC])': '([^']+)'/g),
+  readFileSync(join(root, 'tests', 'fixtures', 'keyboard-routes.ts'), 'utf8').matchAll(/'(T\d\d-[ABC])': '([^']+)'/g),
   ([, id, witness]) => [id, witness],
 ))
 

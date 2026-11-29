@@ -14,6 +14,15 @@ export interface Pose extends Point {
   trailerYaw?: number
 }
 
+export interface GuidedSegment {
+  step: number
+  direction: 'forward' | 'reverse'
+  points: readonly Pose[]
+}
+
+/** One list of movement segments for each job phase. */
+export type GuidedRoute = readonly (readonly GuidedSegment[])[]
+
 export interface Rectangle extends Point {
   width: number
   length: number
@@ -149,6 +158,7 @@ export interface Scenario extends ScenarioMeta {
   scenery?: Obstacle[]
   /** Full stops occur at phase boundaries before the next phase is revealed. */
   phases: ScenarioPhase[]
+  guidedRoute?: GuidedRoute
   /** Optional framing center and zoom. */
   view?: { center?: Point; size?: number }
   /** Deterministic variation for surrounding landscape and dressing. */

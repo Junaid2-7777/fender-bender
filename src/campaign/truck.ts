@@ -48,28 +48,39 @@ function barriers(art: Site, name: string, gate: Rectangle, width: number): Obst
     prop(`${name} right`, 'barrier', box((r + width) / 2, gate.z, width - r, 0.82), art.accent, 1.2)]
 }
 
-function straight(art: Site, i: Variant, reverse: boolean): Layout {
+function stagingPad(art: Site, i: Variant, reverse: boolean): Layout {
   const bay = reverse ? box(0, -8.05 - i * 0.45, 5.35 - i * 0.42, 15.55 - i * 0.24)
     : box(0, 5.8 + i * 0.75, 5.85 - i * 0.48, 17.1 - i * 0.4)
   const back = box(0, bay.z - bay.length / 2 + 0.75, bay.width, 1.5)
   const end = box(0, bay.z + bay.length / 2 - 0.75, bay.width, 1.5)
-  const obstacles = [neighbor(art, 0, -6.75 + i * 0.24, -4.5 + i * 2.4), neighbor(art, 1, 6.8 - i * 0.15, 0.3 - i * 2.25),
-    neighbor(art, 2, 8.95, 11.2 + i, right),
+  const spawnX = reverse ? -2.11 : -4.84
+  const parked = neighbor(art, 1, reverse ? 3.65 - i * 0.24 : [-5.04, -5.0, -4.48][i],
+    reverse ? bay.z + 4.2 : [-3.2, 0.35, -0.50][i], 0, 'Parked across the approach')
+  const approach = box(-1.55, reverse ? 6 : -9.3, 7.1, 10.8)
+  const obstacles = [neighbor(art, 0, reverse ? -5.2 + i * 0.18 : 5.4 - i * 0.37, reverse ? bay.z + 10.8 : 2.6), parked,
+    neighbor(art, 2, -9.25 - i * 0.25, reverse ? 3.5 + i : -11 + i),
     prop(reverse ? 'Tail stop' : 'Staging border', 'curb', box(0, (reverse ? back.z - 1.4 : end.z + 1.45), 11.4 + i, 0.45), art.accent, 0.24)]
-  if (i > 0) obstacles.push(prop('Lane-side fixture', i === 1 ? 'crate' : 'bollard', box(-4.25, reverse ? -8.9 : 4.5, 0.85, 0.95), art.accent, 0.94))
+  if (i > 0) obstacles.push(prop('Lane-side fixture', i === 1 ? 'crate' : 'bollard', box(-4.25, reverse ? -12.7 : 5.3, 0.85, 0.95), art.accent, 0.94))
   return {
-    spawn: reverse ? pose(i * 0.26, 9.1 - i * 0.4, i * 0.025, i * 0.025) : pose(i * 0.27, -9 - i * 0.65, i * -0.025),
-    bounds: box(0, -2.8, 30, 47.6), obstacles,
-    phases: [phase(reverse ? 'Back into the staging lane' : 'Pull through and stop', [markedRigPark('Stop with cab and trailer inside the lines', bay)], reverse
-      ? [cue('Back slowly with the long side of the trailer lined up with the lane stripe.', bay, { preview: 'reverse' }),
-        cue('Keep the trailer parallel to the lane stripes as you back. If one gap closes, pull forward to straighten.', bay, { near: box(0, 1.4, 9.5, 10), preview: 'reverse' }),
-        cue('Keep the trailer clear of the rear line. Stop when the cab is also inside the pad.', back, { near: box(0, -3.5, 5, 5.5), preview: 'reverse' })]
-      : [cue('Drive straight between the pad lines. Watch for the back of the trailer to pass the first stripe.', back, { preview: 'forward' }),
-        cue('Keep going if the trailer is still outside. Once it fits, brake before the cab reaches the far line.', end, { near: box(0, 7.5, 7.2, 10), preview: 'off' })], reverse
-      ? [cue('Watch the gap beside the trailer as you back. A shrinking gap means it’s drifting toward the stripe.', bay, { preview: 'reverse', followUp: 'Pull forward into the open yard with the cab pointed along the lines, then back again.' }),
-        cue('The hitch is at its turning limit. Pull forward to straighten the rig.', bay, { recovery: 'articulation', preview: 'forward' })]
-      : [cue('Check the first stripe against the trailer’s rear bumper. The cab can reach the pad before the trailer does.', back, { preview: 'off', followUp: 'Move forward until the last trailer corner is inside, then stop before the far line.' })])],
-    view: { center: { x: 0, z: -2.0 }, size: 31 },
+    spawn: reverse ? pose(spawnX, bay.z + 21.41, 0, -0.09) : pose(spawnX, bay.z - 18.52),
+    bounds: box(0, reverse ? 0.5 : -5.0, 34, reverse ? 54.4 : 49), obstacles,
+    phases: [phase(reverse ? 'Back between the parked vehicles' : 'Steer around the parked vehicle',
+      [markedRigPark('Stop with cab and trailer inside the lines', bay)], reverse
+        ? [cue('Back slowly until the dashed line bends.', approach, { preview: 'reverse' }),
+          cue('Steer left briefly, then release the steering. Watch the trailer pass the parked pickup.', bay, {
+            near: box(-1.55, bay.z + 12.8, 6.3, 8.1), preview: 'reverse',
+          }),
+          cue('Steer right to line up the cab with the trailer, then straighten the wheels.', bay, {
+            near: box(0, bay.z + 7.5, 5.4, 2.5), preview: 'reverse',
+          }),
+          cue('Brake once the cab and trailer are straight and inside the bay.', back, { near: box(0, bay.z + 3.7, 5, 5.1), preview: 'reverse' })]
+        : [cue('Bend around the parked vehicle toward the open pad. Leave room for the trailer to follow the turn.', approach, { preview: 'forward' }),
+          cue('Straighten the cab once it faces down the pad. Keep going until the trailer clears the first stripe.', back, { near: box(0, -1.8, 7.4, 8.5), preview: 'forward' }),
+          cue('Once the trailer fits, brake before the cab reaches the far line.', end, { near: box(0, 8.5, 7.2, 7), preview: 'off' })], reverse
+        ? [cue('The parked vehicle leaves a gap on one side. Bring the trailer’s tail toward that gap before bringing the cab in line.', bay, { preview: 'reverse', followUp: 'If the trailer is pointed at a parked vehicle, pull into the open apron and reset the approach.' }),
+          cue('The hitch is at its turning limit. Pull forward to straighten the rig.', bay, { recovery: 'articulation', preview: 'forward' })]
+        : [cue('The cab clears the parked vehicle before the trailer. Give the rear room before you straighten.', parked, { preview: 'forward', followUp: 'Check the last trailer corner against the pad stripe before you brake.' })])],
+    view: { center: { x: -0.8, z: reverse ? 0.5 : -4.3 }, size: 35 },
   }
 }
 
@@ -134,6 +145,7 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
   const railExtension = box(...along(bay, bay.length / 2 + 4.4), bay.width, 8.8, yaw)
   const start = isParallel ? pose(x - 4.6 - i * 0.22, 16.4 - i * 0.7, 0, 0)
     : dock ? pose(15.2 + i * 0.46, 6.8 + i * 0.76, right, right)
+      : kind === 'angled' ? pose(...along(bay, 20.05, 0.22), yaw + 0.258, yaw + 0.085)
       : pose(...along(bay, (isOffset ? 28.7 : 25.9) - i * 0.35, isOffset ? -5.0 - i * 0.54 : -0.74 - i * 0.68), yaw - 0.015 * i, yaw - 0.015 * i)
   const obstacles = isParallel
     ? [neighbor(art, 0, x + 0.32, bay.z + bay.length / 2 + 3.45, -0.023 * i),
@@ -143,7 +155,9 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
     : [prop(dock ? 'Loading face' : 'Berth back edge', dock ? 'building' : 'curb', box(...along(bay, -bay.length / 2 - 1.7), dock ? 22.2 : 14.5, dock ? 2.75 : 0.6, yaw), art.accent, dock ? 2.9 : 0.4),
       neighbor(art, 0, ...along(bay, -0.8 + i * 0.65, bay.width / 2 + 1.75), yaw),
       neighbor(art, 1, ...along(bay, -1.65 - i * 0.25, -bay.width / 2 - 1.86), yaw),
-      neighbor(art, 2, ...along(bay, 18.8 - i * 0.65, dock ? -9.9 + i * 0.4 : -10.1), right + yaw)]
+      neighbor(art, 2, ...along(bay, kind === 'angled' ? 6.8 - i * 0.25 : 18.8 - i * 0.65,
+        dock ? -9.9 + i * 0.4 : kind === 'angled' ? 4.18 - i * 0.24 : -10.1), kind === 'angled' ? yaw : right + yaw,
+        kind === 'angled' ? 'Parked beside the diagonal approach' : undefined)]
   if (dock && i > 0) obstacles.push(prop('Dock mouth protection', 'bollard', box(-bay.width / 2 - 0.65 + x, bay.z + bay.length / 2 - 0.35, 0.7, 0.7), art.accent, 1.1))
   const mouth = box(...along(bay, bay.length / 2), bay.width, 0.8, yaw)
   const sideways = isOffset || isParallel
@@ -151,13 +165,13 @@ function reverseBerth(art: Site, i: Variant, kind: 'offset' | 'angled' | 'dock' 
   const settleNear = sideways ? box(...along(bay, 2.6), bay.width - 1.2, bay.length + 5.2, yaw)
     : box(bay.x, bay.z + 7.5, 9.6, 16, yaw)
   const dockHeading = { yaw, tolerance: 0.72 }
-  const approachText = dock ? 'Back across the yard to make room, then pull forward into the marked apron with the cab pointing away from the dock.'
+  const approachText = dock ? 'Back into the open yard to make room. Then pull forward into the marked apron, away from the dock.'
     : isParallel ? 'Back beside the truck ahead. Use its rear bumper to check that the trailer’s back corner has room to swing into the gap.'
       : isOffset ? 'Back beside the bay. As the trailer tail reaches the opening, aim it between the parked vehicles.'
-        : 'The trailer already faces along the diagonal bay. Keep its long side in line with the painted stripes.'
+        : 'Ease back, then steer to keep the trailer clear of the parked vehicle. Match the angle of the bay stripes as you enter.'
   const entryText = isParallel ? 'Bring the trailer’s curb-side corner toward the open middle of the gap. Leave the cab room in the lane.'
     : isOffset ? 'Watch the trailer tail move across the near bay stripe. Leave room for the cab to swing in the aisle.'
-      : dock ? 'Back through the gap a little at a time. Watch the trailer corner at the opening and leave room for the cab to swing.'
+      : dock ? 'Back through the gap and watch the trailer corner. Pull forward to straighten if the trailer drifts toward a rail.'
         : 'Back a little at a time. Watch the trailer corner at the opening and leave room for the cab to swing.'
   const settleText = sideways ? 'Once both trailer sides follow the bay lines, straighten the cab and stop with both inside.'
     : dock ? 'Straighten the cab to match the trailer. Stop with both inside the box and the trailer short of the loading face.'
@@ -276,10 +290,10 @@ export function makeScenario(meta: ScenarioMeta): Scenario {
   const art = sites[meta.family][i]
   let layout: Layout
   switch (meta.family) {
-    case 'T01': layout = straight(art, i, false); break
+    case 'T01': layout = stagingPad(art, i, false); break
     case 'T02': layout = forwardCorner(art, i); break
     case 'T03': layout = offsetCourse(art, i); break
-    case 'T04': layout = straight(art, i, true); break
+    case 'T04': layout = stagingPad(art, i, true); break
     case 'T05': layout = reverseBerth(art, i, 'offset'); break
     case 'T06': layout = reverseBerth(art, i, 'angled'); break
     case 'T07': layout = reverseBerth(art, i, 'dock'); break
