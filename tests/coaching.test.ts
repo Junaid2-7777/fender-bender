@@ -47,9 +47,9 @@ test('next hint only advances at the same truck and trailer pose', () => {
 test('Canal promenade coaches each part of the nose-first route as the car reaches it', async () => {
   const scenario = await loadScenario('C03-A')
   const { cues } = scenario.phases[0]
-  const instruction = (at: Pose, step = 0) => pickCue(cues, at, step, 'guided')?.text ?? ''
+  const instruction = (at: Pose) => pickCue(cues, at, 0, 'guided')?.text ?? ''
   assert.match(instruction(scenario.spawn), /drive straight.*steer left at the sign/i)
   assert.match(instruction({ x: 2.59, z: -5.38, yaw: .4 }), /release steering.*diagonally/i)
   assert.match(instruction({ x: 4.65, z: -.45, yaw: .4 }), /steer right/i)
-  assert.match(instruction({ x: 4.48, z: 1.06, yaw: 0 }, 1), /brake with the whole car inside/i)
+  assert.match(instruction({ x: 4.48, z: 1.06, yaw: 0 }), /brake with the whole car inside/i)
 })

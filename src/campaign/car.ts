@@ -1,4 +1,4 @@
-import type { Cue, Rectangle, Scenario, ScenarioMeta } from '../scenario-types'
+import type { Cue, Goal, Rectangle, Scenario, ScenarioMeta } from '../scenario-types'
 import {
   assemble, box, cue, entry, gate, halfTurn, neighbor, park, phase, pose, prop, right, site, turn, variantOf, visit,
   type Choice, type Layout, type Site, type Variant,
@@ -73,8 +73,8 @@ function perpendicular(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'tight'
   }
 }
 
-function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure'): Layout {
-  const reverse = mode === 'reverse'
+function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure' | 'return-trip'): Layout {
+  const reverse = mode === 'reverse' || mode === 'return-trip'
   const depart = mode === 'departure'
   const length = mode === 'nose' ? 12 - i * 0.7 : depart ? 8.25 - i * 0.26 : 8.6 - i * 0.35
   const bay = box(4.93, 0, 2.98, length)
@@ -85,12 +85,13 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
   lead.z = length / 2 + lead.length / 2 + (depart ? 0.18 : 0.3)
   behind.z = -length / 2 - behind.length / 2 - (depart ? 0.16 : 0.32)
   const exit = box(0.2, 9.4 + i * 0.5, 5.6 - i * 0.18, 0.27)
-  const goals = depart ? [gate('Leave nose-first', exit)] : [entry(reverse ? 'Enter rear-first' : 'Enter nose-first', mouth, reverse ? 'reverse' : 'forward'), park('Park parallel to the curb', bay)]
+  const goals: Goal[] = depart ? [gate('Leave nose-first', exit)] : [park('Park parallel to the curb', bay)]
+  if (mode === 'return-trip') goals.unshift(entry('Enter rear-first', mouth, 'reverse'))
+  const finishCue = { near: bay, heading: { yaw: 0, tolerance: 0.15 }, preview: 'off' as const, step: goals.length - 1 }
   const reverseRoom = box(4.7, -0.8, 3.6, 3.5)
   const lane = box(0.8, 6.0, 4.8, 16)
   const setup = box(1.9, length / 2 + 2.3, 3.0, 5.5)
   const farEnd = box(1.5, (reverse ? -1 : 1) * (length / 2 + 1.45), 3.7, 5.2)
-  const entryDirection = reverse ? 'rear-first' : 'nose-first'
   const guidance: Cue[] = depart
     ? [cue('Back straight to make room at the front. Keep a gap behind your rear bumper.', behind, { preview: 'reverse' }),
       cue('Stop backing. Turn away from the curb and pull forward past the car ahead.', lead, { near: reverseRoom, preview: 'forward' }),
@@ -99,21 +100,19 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
     : reverse
       ? [cue('Start beside the car ahead of the gap. Back with the rear corner turning toward the curb.', setup, { step: 0, preview: 'reverse' }),
         cue('When your front bumper clears the car ahead, steer the other way to bring the nose in.', lead, { step: 0, near: box(3.1, 2, 5, 8), preview: 'reverse' }),
-        cue('Use the curb to check your angle. Stop with the whole car inside the box.', bay, { step: 1, preview: 'off' })]
+        cue('Use the curb to check your angle. Stop with the whole car inside the box.', bay, finishCue)]
       : i === 0
         ? [
           { text: 'Drive straight. Steer left at the sign.', step: 0, preview: 'off' },
           { text: 'At the end of the curve, release steering and follow the line diagonally into the space.', near: box(3.65, -3.33, 2.3, 4.8), step: 0, preview: 'off' },
           { text: 'When the line bends back, steer right until the car points along the curb.', near: box(4.775, .55, 1.75, 3.4), step: 0, preview: 'off' },
-          { text: 'Line up with the curb and brake with the whole car inside the box.', step: 1, preview: 'off' },
+          { text: 'Line up with the curb and brake with the whole car inside the box.', ...finishCue },
         ]
-        : [cue('Pass the car behind the gap. Turn the nose through the dashed opening toward the curb.', mouth, { step: 0, preview: 'forward' }),
+        : [cue('Pass the car behind the gap. Turn the nose toward the curb.', mouth, { step: 0, preview: 'forward' }),
           cue('Before the nose reaches the car ahead, steer away from the curb so the rear can come in.', lead, { step: 0, near: box(3.2, -0.8, 4.2, 6.6), preview: 'forward' }),
-          cue('Straighten beside the curb. Stop once both bumpers fit inside the box.', bay, { step: 1, preview: 'off' })]
+          cue('Straighten beside the curb. Stop once both bumpers fit inside the box.', bay, finishCue)]
   if (!depart) guidance.push(
     cue(reverse ? 'Straighten in the road. Pull alongside the car ahead of the gap before backing again.' : 'Use the road to get behind the gap. Approach the opening nose-first.', reverse ? setup : behind, { step: 0, near: farEnd, preview: 'off' }),
-    cue(`Move the whole car back into the road. Try the dashed opening again ${entryDirection}.`, mouth, { recovery: 'wrong-entry', preview: 'off' }),
-    cue('Return the whole car to the road. On your next try, cross between both end marks.', mouth, { recovery: 'missed-gate', preview: 'off' }),
     cue('Check which way the arrow points. Use the road to straighten if you need room.', bay, { recovery: 'heading', preview: 'off' }),
   )
   const hints = depart
@@ -122,9 +121,7 @@ function parallel(art: Site, i: Variant, mode: 'nose' | 'reverse' | 'departure')
       cue('If the rear bumper has passed the parked row, stay in the lane toward the exit.', exit, { near: lane, heading: { yaw: 0, tolerance: 0.60 }, preview: 'forward' })]
     : [cue(reverse ? 'The car ahead is your starting reference. Its back bumper is the corner your nose has to clear.' : 'Use the open length behind the car ahead. The rear needs room to follow the nose into the gap.', reverse ? lead : mouth, { step: 0, preview: reverse ? 'reverse' : 'forward', followUp: reverse ? 'Check that the nose has room to swing before you steer the other way.' : 'Try a shallower turn if the nose reaches the curb while the rear is still in the lane.' }),
       cue(reverse ? 'The setup is beside the car ahead of the gap. Pull forward there before backing in.' : 'The setup is behind the gap. Get back there in the road before turning in.', reverse ? setup : behind, { step: 0, near: farEnd, preview: 'off' }),
-      cue('Check both sides against the curb. You can make a small correction before stopping.', bay, { step: 1, preview: 'off' }),
-      cue(`Move fully back into the lane, then try the opening ${entryDirection}.`, mouth, { recovery: 'wrong-entry', preview: 'off' }),
-      cue('The entry is only the length of the dashed line. Return to the road and try between its ends.', mouth, { recovery: 'missed-gate', preview: 'off' }),
+      cue('Check both sides against the curb. You can make a small correction before stopping.', bay, finishCue),
       cue('Your car fits inside the box. The arrow shows which way the nose needs to point.', bay, { recovery: 'heading', preview: 'off', followUp: 'Use the lane to line up with the arrow if there’s too little room to correct inside the box.' })]
   return {
     spawn: depart ? pose(4.93, length / 2 - 2.48) : reverse ? pose(1.91 - i * 0.23, length / 2 + 2.45 + i * 0.1) : pose(1.84 - i * 0.15, -length / 2 - 3.9 - i * 0.2),
@@ -214,7 +211,7 @@ function turnAround(art: Site, i: Variant): Layout {
 }
 
 function returnTrip(art: Site, i: Variant): Layout {
-  const base = i === 2 ? parallel(art, 0, 'reverse') : perpendicular(art, i, i === 0 ? 'reverse' : 'nose')
+  const base = i === 2 ? parallel(art, 0, 'return-trip') : perpendicular(art, i, i === 0 ? 'reverse' : 'nose')
   const exitWidth = 9.1 - i * 0.65
   const exit = i === 2 ? box(-5.9, -9.15, exitWidth, 0.22, halfTurn) : box(9.15 + i * 0.28, -3.5 - i, exitWidth, 0.25, right)
   const blocker = i === 2 ? neighbor(art, 2, 1.52, 8.2, right, 'New service van') : neighbor(art, 2, -0.9, -8.4 - i * 0.35, right, 'New delivery van')

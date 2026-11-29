@@ -162,7 +162,7 @@ function hairpin(art: Site, i: Variant): Layout {
   const terrace = box(0, -5.1, 5.4 + i * 0.48, 16.4 + i * 0.4)
   const apexStart = terrace.z + terrace.length / 2 + 0.055
   const apexEnd = 3.775 + i * 0.25
-  const crest = box(0, top - 4.0, radius * 2 + 1.4, 7.4)
+  const crest = box(0, (apexEnd + top) / 2, radius * 2 + 1.4, top - apexEnd)
   const exit = box(radius, -7.0 - i * 0.4, 6.08 - i * 0.2, 0.2, halfTurn)
   const across = box(-1.1, top - 5.0, 7.7, 5.3)
   return {

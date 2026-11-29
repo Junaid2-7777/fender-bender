@@ -50,7 +50,7 @@ function clearanceBetween(a: Rectangle, b: Rectangle, axis: 'width' | 'length'):
 const firstWidth = ({ phases }: Scenario) => phases[0].goals[0].zone.width
 const secondWidth = ({ phases }: Scenario) => phases[0].goals[1].zone.width
 const finalWidth = ({ phases }: Scenario) => phases.at(-1)!.goals.at(-1)!.zone.width
-const parkLength = ({ phases }: Scenario) => phases[0].goals[1].zone.length
+const parkLength = ({ phases }: Scenario) => phases[0].goals.find(goal => goal.kind === 'park')!.zone.length
 
 const primaryClearance: Record<string, (scenario: Scenario) => number> = {
   C01: firstWidth, C02: firstWidth, C03: parkLength, C04: parkLength, C05: firstWidth,

@@ -88,11 +88,11 @@ A bronze box SUV starts near a low timber porte cochère. A shuttle occupies a s
 
 ## S06 · Keep the rear clear through a hairpin
 
-Follow a shallow ramp with a tight inside bend and limited room outside. The rear wheels track inside the front wheels, so entering close to the inner curb can bring the side of the SUV into it. Keep the driving surface nearly flat. Use retaining walls, terraces, and scenery beyond the ramp to give each layout a visible change in elevation while handling stays predictable at crawl speed.
+Round the end of the terrace, then clear the exit stripe in the return lane. The turning box spans the pavement from the end of the inner curb to the outer retaining wall. A tight turn counts as long as the SUV clears the curb. On a wider line, watch the front corner as it swings toward the wall.
 
 ### S06-A · Switchback garden · Guided
 
-A blue utility SUV follows a shallow climb between low stone terraces. A grounds pickup marks the bottom pullout and a small hatchback marks the upper landing. Point to the wide entry and show the rear wheel trace around the inside stone corner. Straighten at the landing and cross the marked crest line.
+A blue utility SUV follows a shallow climb between low stone terraces. A grounds pickup marks the bottom pullout and a small hatchback marks the upper landing. Point to the wide entry and show the rear wheel trace around the inside stone corner. Straighten in the return lane and drive until the rear clears the exit stripe.
 
 ### S06-B · Reservoir maintenance road · On Demand
 
@@ -100,7 +100,7 @@ An ochre family SUV follows a gradual descent through a concrete hairpin between
 
 ### S06-C · Hill station garage · Solo
 
-A graphite crossover follows a shallow ramp that curves the other way around a glass stair core. An e-bike carrier and a green utility van narrow the outer shoulder before the turn. Reflective markers delineate the inner curb. Follow the ramp arrows and clear the top threshold.
+A graphite crossover follows a shallow ramp that curves the other way around a glass stair core. An e-bike carrier and a green utility van narrow the outer shoulder before the turn. Reflective markers delineate the inner curb. Follow the ramp arrows and clear the exit stripe in the return lane.
 
 ## S07 · Turn around in a dead end
 

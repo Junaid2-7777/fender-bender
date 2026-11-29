@@ -48,7 +48,7 @@ Back a dark violet coupé between a prop van and an ivory fastback under cool fl
 
 ## C03 · Enter a parallel space nose-first
 
-**Objective.** Enter a long curbside space nose-first through a marked opening on its lane-facing edge. The first bumper across that opening establishes the entry direction. Finish parallel to the curb, facing the arrow. Small corrections remain available after entry. If the rear enters first, the objective keeps the nose-first requirement visible. Returning the entire car to the travel lane clears the entry check for another approach.
+**Objective.** Practice driving nose-first into the long curbside space. The level completes when the whole car rests inside the marked bay, parallel to the curb and facing the arrow. The player can change the angle of entry, reverse to straighten up, or pull out and try again.
 
 **Read to develop.** A usable gap gives the nose room to turn toward the curb and room to straighten before reaching the lead car. The signature errors are steering into the curb and arriving beside the lead car while the tail still sits in the travel lane.
 
@@ -66,7 +66,7 @@ Drive a white kei-style hatchback between a mauve beach wagon and a rust-red del
 
 ## C04 · Enter a parallel space rear-first
 
-**Objective.** Enter rear-first through the marked opening on the bay's lane-facing edge. The first bumper across that opening establishes the entry direction. Finish fully in the shorter gap, parallel to the curb and facing the arrow. The approach lane leaves room to set up beside the lead vehicle. Forward corrections are allowed. If the nose enters first, the objective keeps the rear-first requirement visible until the whole car returns to the lane for another approach.
+**Objective.** Practice reversing into the shorter curbside gap. Set up beside the lead vehicle, back in, and pull forward as needed to straighten the car. Any approach completes the level once the whole car rests inside the bay, parallel to the curb and facing the arrow.
 
 **Read to develop.** Use a two-part reverse arc. Keep room at the curb for the inside rear wheel while checking the player car's front clearance past the lead vehicle as the body comes around.
 
