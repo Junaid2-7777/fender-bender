@@ -500,6 +500,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
   .family-description { font-size: .78rem; margin-top: .32rem; }
   .work-orders { margin-top: .58rem; }
   .work-order { grid-template-columns: clamp(3.3rem, 9vw, 6.2rem) minmax(0,1fr) auto; min-height: 47px; padding: .28rem .48rem; gap: .5rem; }
+  .work-order__content { gap: .1rem; }
   .work-order__content strong { font-size: .85rem; }
   .work-order__content small { font-size: .68rem; }
   .work-order__state { font-size: .74rem; }
@@ -599,6 +600,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--road); }
 .dialog--result { border-top: 3px solid var(--mint); }
 .dialog--failed { border-top-color: var(--contact); }
 .dialog--failed .modal-tag, .dialog--failed .result-contact { color: #ffe1d8; }
+.dialog--failed .dialog-actions .button { padding-inline: .8rem; }
 .brief-rule { display: block; margin-top: .28rem; color: var(--contact); font-size: .82em; font-weight: 700; }
 
 @media (orientation: landscape) {
